@@ -3550,7 +3550,16 @@ Summary generation was unavailable, so this is a best-effort deterministic fallb
         self._note_aux_route_fallback(_aux_route)
         # Reasoning-field fallback (DeepSeek/Qwen/Kimi put the summary in reasoning_content); capped.
         content = extract_content_or_reasoning(response, max_reasoning_chars=8000)
-        where = f"(provider={self.provider or 'auto'} model={self.summary_model or self.model})"
+        # Attribute errors to the route ACTUALLY used. call_llm writes the resolved provider/model
+        # into _aux_route only after routing; an ``auto`` route that picked an aux model leaves
+        # self.summary_model unset, so reading self.* unconditionally mislabels an aux-route failure
+        # (e.g. a plan-endpoint truncation) as the main model and misdirects diagnosis. Local carry
+        # re-ported from v0.22.1 (c3914c58): the v0.23.3 telemetry path already uses _aux_route
+        # (see the _record_aux_compression_call above); this makes the user-facing error label agree.
+        where = (
+            f"(provider={_aux_route.get('provider') or self.provider or 'auto'} "
+            f"model={_aux_route.get('model') or self.summary_model or self.model})"
+        )
         # Some OpenAI-compatible proxies (e.g. cmkey.cn, one-api channels) return a well-formed HTTP 200
         # with an empty or whitespace-only ``content`` instead of an error or empty ``choices``. That
         # payload passes ``_validate_llm_response`` (a ``message`` exists), so it reaches here and would
