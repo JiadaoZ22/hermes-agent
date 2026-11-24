@@ -1,0 +1,8 @@
+name: deletion-fence
+version: "0.1.0"
+description: "Catastrophic-deletion guard. Deleting a file the agent did NOT create during the current turn escalates to the human-approval gate; files created by this agent this turn are free to delete. Covers the structured delete_file tool and rm/unlink/rmtree deletions issued via terminal, layered on top of the built-in runtime self-protection and hardline recursive-rm floors. Fails closed on unknown provenance. Toggles: DELETION_FENCE_DISABLE=1 off, DELETION_FENCE_DRY_RUN=1 observe-only."
+author: "Local (re-ported v0.22.1 carry feature onto the v0.23.3 pre_tool_call hook)"
+provides_hooks:
+  - pre_tool_call
+  - post_tool_call
+  - on_session_end
