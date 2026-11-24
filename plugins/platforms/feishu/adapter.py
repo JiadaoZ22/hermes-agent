@@ -3252,6 +3252,29 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
             logger.exception("[Feishu] Background inbound processing failed")
 
     # --- Inbound admission ---
+    def _has_active_session_for_thread(self, chat_id: str, thread_id: str) -> bool:
+        """Whether this chat's thread already shares an established session with the bot.
+
+        Used to admit un-@'d media dropped into a thread the conversation already uses, so the
+        bypass works both while a turn is live AND when the bot is idle between turns. Two checks:
+
+        1. the live base-adapter ``_active_sessions`` locks (a turn currently running);
+        2. the gateway runner's durable ``_session_sources`` cache (per-turn, survives idle).
+
+        Both match keys by a ``<chat_id>:<thread_id>`` suffix so the lookup doesn't depend on
+        the key namespace/profile prefix. Both ids are required — never match on chat_id alone
+        (that would admit media to unrelated groups). Local carry d344624 re-ported onto v0.23.3.
+        """
+        if not chat_id or not thread_id:
+            return False
+        suffix = f"{chat_id}:{thread_id}"
+        active = getattr(self, "_active_sessions", None)
+        if active and any(str(key).endswith(suffix) for key in active):
+            return True
+        runner = getattr(self, "gateway_runner", None)
+        sources = getattr(runner, "_session_sources", None) if runner is not None else None
+        return bool(sources and any(str(key).endswith(suffix) for key in sources))
+
     def _admit(self, sender: Any, message: Any, *, require_mention: Optional[bool] = None) -> Optional[RejectReason]:
         """``require_mention=False`` exempts @-less synthetic turns (reactions, card clicks)."""
         sender_ids = _sender_identity(sender)
@@ -3287,6 +3310,14 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
         if not self._allow_group_message(getattr(sender, "sender_id", None), chat_id, is_bot=is_bot):
             return "group_policy_rejected"
         if require_mention and not self._mentions_self(message):
+            # Local carry d344624: admit un-@'d non-text MEDIA inside a thread the bot already
+            # has an established session with, so images/files dropped into the shared thread are
+            # downloaded instead of dropped. Text stays mention-gated (group chatter must not wake
+            # the bot), and both chat+thread must match so the bypass can't leak into other groups.
+            raw_type = str(getattr(message, "raw_type", None) or getattr(message, "message_type", "") or "").strip().lower()
+            thread_id = getattr(message, "thread_id", None) or getattr(message, "root_id", None) or ""
+            if raw_type != "text" and self._has_active_session_for_thread(chat_id, thread_id):
+                return None
             return "group_policy_rejected"
         return None
 
