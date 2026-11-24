@@ -784,6 +784,46 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 logger.debug("resume_typing_for_chat after clarify answer failed", exc_info=True)
         return response, answered
 
+    def _secure_input_notify_sync(self, request_data: dict) -> None:
+        """Send the masked password card to the operator's DM from the agent thread."""
+        ctx = self._ctx
+        adapter = ctx._status_adapter
+        source = ctx.source
+        if getattr(type(adapter), "send_secure_input", None) is None:
+            logger.warning("[SecureInput] active adapter has no send_secure_input; surface unsupported")
+            raise RuntimeError("secure input unsupported on this platform")
+        # Resolve an app-scoped open_id the adapter can DM (source.user_id may be a tenant user_id).
+        resolver = getattr(adapter, "resolve_feishu_open_id", None)
+        if resolver is None:
+            raise RuntimeError("secure input unsupported on this platform")
+        try:
+            fut = self._schedule(resolver(source), "resolve_feishu_open_id scheduling error")
+            operator_id = fut.result(timeout=15) if fut is not None else ""
+        except Exception as e:
+            logger.warning("[SecureInput] failed to resolve operator open_id: %s", e)
+            raise
+        if not operator_id:
+            raise RuntimeError("could not resolve operator open_id for secure input")
+        try:
+            send_fut = self._schedule(
+                adapter.send_secure_input(
+                    operator_id=operator_id,
+                    session_key=ctx.session_key or "",
+                    key_name=request_data.get("key_name", ""),
+                    prompt=request_data.get("prompt", ""),
+                    request_id=request_data.get("request_id", ""),
+                ),
+                "send_secure_input scheduling error",
+            )
+            if send_fut is None:
+                raise RuntimeError("send_secure_input: loop unavailable")
+            result = send_fut.result(timeout=15)
+        except Exception as e:
+            logger.warning("[SecureInput] card send failed: %s", e)
+            raise
+        if not getattr(result, "success", False):
+            raise RuntimeError(f"secure-input card send failed: {getattr(result, 'error', 'unknown')}")
+
     def _approval_notify_sync(self, approval_data: dict) -> None:
         if self._approval_owner is not None:
             authority, session_id, generation = self._approval_owner
@@ -1080,11 +1120,15 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         from gateway.run import _wrap_current_message_with_observed_context
         from tools.approval import register_gateway_notify, unregister_gateway_notify
         from tools.approval_context import reset_current_session_key, set_current_session_key
+        from tools.secure_input import (
+            register_secure_input_notify, unregister_secure_input_notify,
+        )
         ctx = self._ctx
         session_key = ctx.session_key or ""
         token = set_current_session_key(session_key)
         from gateway.run_turn_runner_approval_transport import approval_transport
         register_gateway_notify(session_key, approval_transport(self))
+        register_secure_input_notify(session_key, self._secure_input_notify_sync)
         try:
             run_message = self._native_image_run_message()
             api_message = _wrap_current_message_with_observed_context(run_message, observed_group_context)
@@ -1149,6 +1193,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             return result
         finally:
             unregister_gateway_notify(session_key)
+            with suppress(Exception):
+                unregister_secure_input_notify(session_key)
             # Cancel pending clarify entries so blocked agent threads don't hang past the end of the
             # run (interrupt, completion, gateway shutdown). Idempotent.
             with suppress(Exception):
