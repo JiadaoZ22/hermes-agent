@@ -436,6 +436,9 @@ _CONTROL_STATE: dict[str, Any] = {
     # batch — no interrupt, no new user turn (role alternation preserved).
     "_pending_steer": None,
     "_pending_steer_lock": threading.Lock,
+    # Mid-turn FULL user rows (e.g. a native multimodal image content list) delivered after the
+    # current tool batch alongside any string /steer. Empty until steer_row() is called.
+    "_pending_steer_rows": list,
     # Active-turn redirect: keep the valid turn prefix, cancel only the in-flight request,
     # rebuild the tail with the correction. Drained at a role-safe boundary.
     "_pending_redirect": None,

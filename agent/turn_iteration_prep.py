@@ -14,7 +14,7 @@ import random
 import sys
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from agent.display import KawaiiSpinner
 from agent.interrupt_control import interrupt_issuer, interrupted_during_api_call_reason
@@ -177,8 +177,10 @@ def prepare_iteration(
     # row is already persisted append-only, so replay would diverge from the live request and
     # break the prompt cache — same contract as apply_pending_steer_to_tool_results).
     _pre_api_steer = agent._drain_pending_steer()
-    if _pre_api_steer:
-        _inject_steer_after_newest_tool_result(agent, messages, _pre_api_steer)
+    _drain_rows = getattr(agent, "_drain_pending_steer_rows", None)
+    _pre_api_steer_rows = _drain_rows() if callable(_drain_rows) else []
+    if _pre_api_steer or _pre_api_steer_rows:
+        _inject_steer_after_newest_tool_result(agent, messages, _pre_api_steer, _pre_api_steer_rows)
 
     # One-shot run-budget wrap-up notice at 80% of agent.run_budget_seconds, appended to the
     # newest tool result; off with no budget.
@@ -281,18 +283,31 @@ def _previous_tool_round(messages: Any) -> list:
     return []
 
 
-def _inject_steer_after_newest_tool_result(agent: Any, messages: Any, steer_text: str) -> None:
-    """Append the steer marker as a standalone user row after the newest tool message; with no
-    tool message, put the text back so the post-tool-execution drain delivers it later."""
+def _inject_steer_after_newest_tool_result(
+    agent: Any, messages: Any, steer_text: Optional[str], steer_rows: Optional[list] = None,
+) -> None:
+    """Append the steer marker (and any full rows) as standalone user row(s) after the newest
+    tool message; with no tool message, put them back so the post-tool-execution drain delivers
+    them later."""
     for _si in range(len(messages) - 1, -1, -1):
         _sm = messages[_si]
         if isinstance(_sm, dict) and _sm.get("role") == "tool":
-            from agent.prompt_builder import steer_user_row
-            messages.insert(_si + 1, steer_user_row(steer_text))
-            logger.debug("Pre-API-call steer drain: appended user row after tool msg at index %d", _si)
+            insert_at = _si + 1
+            new_rows: list = []
+            if steer_text:
+                from agent.prompt_builder import steer_user_row
+                new_rows.append(steer_user_row(steer_text))
+            new_rows.extend(steer_rows or [])
+            messages[insert_at:insert_at] = new_rows
+            logger.debug(
+                "Pre-API-call steer drain: appended %d user row(s) after tool msg at index %d",
+                len(new_rows), _si)
             return
     from agent.agent_runtime_helpers import _requeue_pending_steer
-    _requeue_pending_steer(agent, steer_text)
+    if steer_text:
+        _requeue_pending_steer(agent, steer_text)
+    if steer_rows:
+        getattr(agent, "_pending_steer_rows", []).extend(steer_rows)
 
 
 @dataclass

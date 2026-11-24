@@ -3240,7 +3240,8 @@ def apply_pending_steer_to_tool_results(agent, messages: list, num_tool_msgs: in
     if num_tool_msgs <= 0 or not messages:
         return
     steer_text = agent._drain_pending_steer()
-    if not steer_text:
+    steer_rows = agent._drain_pending_steer_rows()
+    if not steer_text and not steer_rows:
         return
     # Skip non-tool messages in the tail in case something else is appended at the boundary.
     tail = range(len(messages) - 1, max(len(messages) - num_tool_msgs - 1, -1), -1)
@@ -3249,12 +3250,18 @@ def apply_pending_steer_to_tool_results(agent, messages: list, num_tool_msgs: in
         # No tool result in this batch (e.g. all skipped by interrupt);
         # requeue so the fallback path delivers it as a normal next-turn
         # user message (which persists like any other user turn).
-        _requeue_pending_steer(agent, steer_text)
+        if steer_text:
+            _requeue_pending_steer(agent, steer_text)
+        if steer_rows:
+            getattr(agent, "_pending_steer_rows", []).extend(steer_rows)
         return
-    messages.append(steer_user_row(steer_text))
+    if steer_text:
+        messages.append(steer_user_row(steer_text))
+    messages.extend(steer_rows)
     _ra().logger.info(
-        "Delivered /steer to agent after tool batch (%d chars) as new user message: %s", len(steer_text),
-        steer_text[:120] + ("..." if len(steer_text) > 120 else ""),
+        "Delivered /steer to agent after tool batch (%d text chars, %d full row(s)) as new user message(s): %s",
+        len(steer_text or ""), len(steer_rows),
+        (steer_text or "")[:120] + ("..." if steer_text and len(steer_text) > 120 else ""),
     )
 
 

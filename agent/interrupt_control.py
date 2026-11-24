@@ -320,6 +320,21 @@ class InterruptControlMixin:
         self._turn_user_intervened = True
         return True
 
+    def steer_row(self, row: dict) -> bool:
+        """Queue a FULLY-FORMED user row (e.g. a native multimodal ``content`` list for an image)
+        for delivery after the current tool batch, alongside any string :meth:`steer`. The row is
+        appended verbatim — never serialized to text — so native vision keeps its pixels. No-op for
+        a row that isn't a ``role:user`` dict. Local carry (v0.22.1 6ead06d3) re-port."""
+        if not isinstance(row, dict) or row.get("role") != "user" or row.get("content") in (None, "", []):
+            return False
+        with _ic_lock(self, "_pending_steer_lock"):
+            rows = getattr(self, "_pending_steer_rows", None)
+            if rows is None:  # __init__-less test stubs: initialize on demand
+                rows = self._pending_steer_rows = []
+            rows.append(row)
+        self._turn_user_intervened = True
+        return True
+
     def redirect(self, text: str) -> bool:
         """Redirect the active turn without converting it into a new task: during a model request only that
         request is cancelled (completed messages kept, partial reasoning becomes assistant context, the
@@ -406,6 +421,14 @@ class InterruptControlMixin:
                     _steer_fates(self)[ticket] = True
             self._steer_last_drain = (text, parts)  # requeue_drained_steer restores its tickets
         return text
+
+    def _drain_pending_steer_rows(self) -> list:
+        """Return and clear any fully-formed pending steer rows (native multimodal); [] when none.
+        Local carry (v0.22.1 6ead06d3) re-port."""
+        with _ic_lock(self, "_pending_steer_lock"):
+            rows = getattr(self, "_pending_steer_rows", None)
+            self._pending_steer_rows = []
+        return list(rows) if rows else []
 
     def _drain_leftover_steer(self) -> Optional[str]:
         """The turn finalizer's drain: return and clear the ticketless steers (they become the next user

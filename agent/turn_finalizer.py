@@ -882,6 +882,10 @@ def finalize_turn(
     _leftover_steer = (getattr(agent, "_drain_leftover_steer", None) or agent._drain_pending_steer)()
     if _leftover_steer:
         result["pending_steer"] = _leftover_steer
+    _drain_rows = getattr(agent, "_drain_pending_steer_rows", None)
+    _leftover_steer_rows = _drain_rows() if callable(_drain_rows) else []
+    if _leftover_steer_rows:
+        result["pending_steer_rows"] = _leftover_steer_rows
     agent._response_was_previewed = False
     agent._reused_response_text = None
     if interrupted and agent._interrupt_message:

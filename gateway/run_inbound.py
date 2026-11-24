@@ -682,9 +682,10 @@ class GatewayInboundMixin(
             # interrupt_then_dispatch / reject). Unrecognized commands and plain text fall through.
             return True, await self._dispatch_busy_slash_command(event, _cmd_def_inner, _quick_key, source)
 
-        # Telegram photo bursts arrive as near-simultaneous updates — never interrupt for a
-        # photo-only follow-up; adapter-level batching absorbs them.
-        if event.message_type == MessageType.PHOTO:
+        # Telegram photo bursts arrive as near-simultaneous updates. In QUEUE/INTERRUPT modes a
+        # photo-only follow-up is absorbed here (adapter-level batching) without an interrupt.
+        # STEER mode lets it fall through so the media-aware steer handler routes it mid-turn.
+        if event.message_type == MessageType.PHOTO and self._effective_busy_input_mode(source) != "steer":
             logger.debug("PRIORITY photo follow-up for session %s — queueing without interrupt", _quick_key)
             self._hm_merge_pending_for_source(source, _quick_key, event)
             return True, None
@@ -782,21 +783,110 @@ class GatewayInboundMixin(
     def _hm_text_only(event: MessageEvent) -> bool:
         return event.message_type == MessageType.TEXT and not event.media_urls and not event.media_types
 
-    def _hm_busy_steer(self, event: MessageEvent, running_agent: Any, _quick_key: str) -> None:
-        """Steer mode: inject text mid-run via ``agent.steer()``, else fall back to queue semantics."""
-        steer_text = (event.text or "").strip()
+    async def _hm_busy_steer(
+        self,
+        event: MessageEvent,
+        source: SessionSource,
+        running_agent: Any,
+        _quick_key: str,
+    ) -> bool:
+        """Steer mode: inject a mid-run update without killing the turn.
+
+        - text / files / voice -> a text steer (``agent.steer``); voice is transcribed first,
+          files become a saved-path nudge;
+        - images -> follow the same native/text routing decision as the cold path: a native-vision
+          model gets a real multimodal user row (``agent.steer_row``), a text-routed model gets a
+          vision-analysis text steer.
+        Delivered after the current tool batch. Anything that cannot be steered falls back to the
+        per-session queue. Returns True when at least one update was handed to the running agent.
+        Local carry (v0.22.1 6ead06d3) re-port.
+        """
+        # Split attachments (per-attachment MIME aware).
+        image_paths, voice_paths, audio_file_paths, video_paths = self._classify_inbound_media(
+            event, pending_stt_prepared=False)
+
         steered = False
-        if self._hm_text_only(event) and steer_text and hasattr(running_agent, "steer"):
+        caption = (event.text or "").strip()
+
+        # --- Images: native row for a vision model, vision-to-text steer otherwise ---
+        if image_paths and hasattr(running_agent, "steer_row"):
+            img_mode = await asyncio.to_thread(
+                self._decide_image_input_mode, source=source, session_key=_quick_key)
+            if img_mode == "native":
+                try:
+                    from agent.image_routing import build_native_content_parts
+                    parts, skipped = build_native_content_parts(caption, image_paths)
+                    if skipped:
+                        logger.info("Steer image: %d path(s) unreadable (queued separately): %s",
+                                    len(skipped), skipped)
+                    if any(p.get("type") == "image_url" for p in parts):
+                        if running_agent.steer_row({"role": "user", "content": parts,
+                                                    "display_kind": "steer"}):
+                            steered = True
+                            caption = ""  # consumed into the multimodal row
+                except Exception as exc:
+                    logger.warning("PRIORITY steer native-image failed for %s: %s", _quick_key, exc)
+            else:
+                # This deployment: text-routed model -> analyze the image, then steer the description.
+                try:
+                    img_text = await self._enrich_message_with_vision(caption, image_paths)
+                    if img_text and img_text.strip():
+                        if self._steer_running_agent(
+                            running_agent, self._steer_text_with_origin(img_text, event)):
+                            steered = True
+                            caption = ""
+                except Exception as exc:
+                    logger.warning("PRIORITY steer vision-text failed for %s: %s", _quick_key, exc)
+
+        # --- Voice: transcribe, then steer the transcript ---
+        steer_text = caption
+        if voice_paths:
             try:
-                steered = self._steer_running_agent(running_agent, self._steer_text_with_origin(steer_text, event))
+                steer_text, _tx = await self._enrich_message_with_transcription(steer_text, voice_paths)
             except Exception as exc:
-                logger.warning("PRIORITY steer failed for session %s: %s", _quick_key, exc)
+                logger.warning("PRIORITY steer voice transcription failed for %s: %s", _quick_key, exc)
+
+        # --- Audio files / videos / documents: saved-path nudge (no heavy extraction mid-run) ---
+        nudge_parts = []
+        for p in (audio_file_paths + video_paths):
+            _disp, agent_path = self._inbound_attachment_display_name(p)
+            kind = "video" if p in video_paths else "audio file"
+            nudge_parts.append(f"[User sent a {kind} mid-run: '{_disp}' saved at {agent_path}. "
+                               f"Process it after the current step if relevant.]")
+        # Documents that are neither image/audio/video: nudge with their saved path.
+        for i, p in enumerate(event.media_urls or []):
+            from gateway.run import _event_media_is_image, _event_media_is_audio, _event_media_is_video
+            if _event_media_is_image(event, i) or _event_media_is_audio(event, i) or _event_media_is_video(event, i):
+                continue
+            if p in image_paths or p in voice_paths or p in audio_file_paths or p in video_paths:
+                continue
+            _disp, agent_path = self._inbound_attachment_display_name(p)
+            nudge_parts.append(self._midrun_file_nudge_text(event, i, _disp, agent_path))
+        if nudge_parts:
+            prefix = "\n".join(nudge_parts)
+            steer_text = f"{prefix}\n\n{steer_text}" if steer_text and steer_text.strip() else prefix
+
+        # --- Deliver the text steer (fans out to active subagents) ---
+        if steer_text and steer_text.strip() and hasattr(running_agent, "steer"):
+            try:
+                if self._steer_running_agent(running_agent, self._steer_text_with_origin(steer_text, event)):
+                    steered = True
+            except Exception as exc:
+                logger.warning("PRIORITY steer text failed for session %s: %s", _quick_key, exc)
+
         if steered:
             self._fold_into_running_turn(running_agent, _quick_key, event)
-            logger.debug("PRIORITY steer for session %s", _quick_key)
-            return
+            logger.debug("PRIORITY steer (media-aware) for session %s", _quick_key)
+            return True
         logger.debug("PRIORITY steer-fallback-to-queue for session %s", _quick_key)
         self._queue_or_replace_pending_event(_quick_key, event)
+        return False
+
+    @staticmethod
+    def _midrun_file_nudge_text(event, index: int, display_name: str, agent_path: str) -> str:
+        """Saved-path nudge for a mid-run document (no mid-run extraction; agent reads it on demand)."""
+        return (f"[User sent a file mid-run: '{display_name}' saved at {agent_path}. "
+                f"It is not extracted yet — read/extract it when the current step is done if it's needed.]")
 
     async def _hm_busy_interrupt(
         self, event: MessageEvent, source: SessionSource, running_agent: Any, _quick_key: str
@@ -892,7 +982,7 @@ class GatewayInboundMixin(
             self._queue_or_replace_pending_event(_quick_key, event)
             return None
         if effective_busy_input_mode == "steer":
-            self._hm_busy_steer(event, running_agent, _quick_key)
+            await self._hm_busy_steer(event, source, running_agent, _quick_key)
             return None
         # Subagent protection: an interrupt cascades through ``_active_children`` and aborts
         # in-flight delegate_task work (/stop reached its handler above — still an escape hatch).

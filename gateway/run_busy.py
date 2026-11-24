@@ -256,6 +256,19 @@ class GatewayBusySessionMixin:
                     "Enqueued leftover /steer behind pending message for session %s: '%s...'",
                     session_key or "?", leftover_steer[:40],
                 )
+        # Leftover native rows (only for vision-capable models; this deployment routes images as
+        # text so it won't normally occur). The next-turn plumbing is string-based: reference the
+        # still-on-disk image path so the next turn can vision_analyze it instead of losing pixels.
+        if result and not pending and not pending_event and result.get("pending_steer_rows"):
+            ref_parts = []
+            for row in result["pending_steer_rows"]:
+                for part in (row.get("content") if isinstance(row, dict) else None) or []:
+                    if isinstance(part, dict) and part.get("type") == "image_url":
+                        url = (part.get("image_url") or {}).get("url", "")
+                        ref_parts.append(f"[A mid-run image just missed the previous turn. "
+                                         f"Reference: {url} — use vision_analyze if you need it.]")
+            if ref_parts:
+                pending = "\n".join(ref_parts)
         return pending_event, pending
 
     def _queue_depth(self, session_key: str, *, adapter: Any = None) -> int:
