@@ -716,3 +716,42 @@ class SessionTranscriptMixin:
             return {"rewound_count": outcome.rewound_count, "turns_undone": outcome.turns_undone,
                     "target_text": outcome.live_text,
                     "undo_since": undo_span_start(outcome.live_view.get("timestamp"), outcome.prefix)}
+
+    # ── /recall: durable turn-lease settlement (local carry d22bb98) ──────────────
+
+    def turn_lease_holder(self, session_id: str) -> Optional[str]:
+        """Current LIVE durable turn-lease holder for ``session_id``'s conversation, or None.
+        Routes through the same profile-scoped store handle as :meth:`rewind_session`, via the
+        coordination repository (the v0.23.3 home of the turn lease). Used by the /recall abort
+        path to wait for a just-stopped turn to release its lease before rewinding."""
+        if not session_id:
+            return None
+        store = self._persistence_for_session_id(session_id)
+        coordination = getattr(store, "coordination", None) if store is not None else None
+        getter = getattr(coordination, "get_turn_lease_holder", None)
+        if not callable(getter):
+            return None
+        try:
+            return getter(session_id=session_id)
+        except Exception:
+            logger.debug("turn_lease_holder lookup failed for %s", session_id, exc_info=True)
+            return None
+
+    def force_release_turn_lease(self, session_id: str) -> bool:
+        """User-initiated abort path (``/recall``): delete the conversation's current durable
+        turn lease after the stopped turn was interrupted and a grace wait elapsed. The release
+        is not holder-qualified, so the killed turn's later holder-fenced flush is refused and
+        cannot clobber the rewind. No-op without coordination support. Returns True if a row was
+        removed."""
+        if not session_id:
+            return False
+        store = self._persistence_for_session_id(session_id)
+        coordination = getattr(store, "coordination", None) if store is not None else None
+        releaser = getattr(coordination, "force_release_turn_lease", None)
+        if not callable(releaser):
+            return False
+        try:
+            return bool(releaser(session_id=session_id))
+        except Exception:
+            logger.debug("force_release_turn_lease failed for %s", session_id, exc_info=True)
+            return False

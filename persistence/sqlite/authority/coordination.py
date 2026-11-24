@@ -315,6 +315,45 @@ class SQLiteCoordinationRepository(DeliveryObligationVerbs, SubagentLedgerVerbs)
             ).fetchone()
         return float(row[0]) if row else None
 
+    def get_turn_lease_holder(self, *, session_id: SessionId) -> Optional[str]:
+        """Current LIVE turn-lease holder for the conversation, else None. Mirrors the write
+        guard's staleness rule (an expired row or a provably-dead ``pid=`` holder is not live).
+        Local /recall carry (d22bb98) re-ported onto the coordination repository."""
+        if not session_id:
+            return None
+        store = self._store.holder()
+        with translated(), store._read_ctx() as conn:
+            row = conn.execute(
+                "SELECT holder, expires_at FROM session_turn_leases WHERE conversation_id = ?",
+                (_session_turn_lease_key_on_conn(store, conn, session_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        holder, expires_at = row[0], float(row[1])
+        if expires_at <= time.time():
+            return None
+        if holder_process_is_dead(holder):
+            return None
+        return holder
+
+    def force_release_turn_lease(self, *, session_id: SessionId) -> bool:
+        """Delete the current turn-lease row regardless of holder (user hard-abort only, after
+        the turn was interrupted and a grace wait elapsed). Returns True if a row was removed.
+        Self-fencing: the killed turn's later flush no longer matches a lease and is refused."""
+        if not session_id:
+            return False
+        store = self._store.holder()
+
+        def _do(conn):
+            conversation_id = _session_turn_lease_key_on_conn(store, conn, session_id)
+            return conn.execute(
+                "DELETE FROM session_turn_leases WHERE conversation_id = ?",
+                (conversation_id,),
+            ).rowcount
+
+        with translated():
+            return bool(store._execute_write(_do))
+
     # ── hygiene streak ──────────────────────────────────────────────────────
 
     def increment_hygiene_failure_streak(self, *, session_key: str) -> int:

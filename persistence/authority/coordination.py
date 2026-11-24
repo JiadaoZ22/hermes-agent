@@ -627,6 +627,22 @@ class CoordinationRepository(SubagentLedger, Protocol):
         """The committed ``expires_at`` of ``holder``'s turn lease on the conversation, else None; empty arguments are None."""
         ...
 
+    def get_turn_lease_holder(self, *, session_id: SessionId) -> Optional[str]:
+        """The holder of the current LIVE turn lease on the conversation (lineage-root aware),
+        else None. An expired row, or a ``pid=<n>`` holder whose process is provably dead, is
+        not a live holder. Used by a same-session hard abort (``/recall``) to wait for a
+        just-stopped turn to release its lease before mutating the transcript. A store failure
+        raises; it never reads as no holder."""
+        ...
+
+    def force_release_turn_lease(self, *, session_id: SessionId) -> bool:
+        """Delete the CURRENT turn-lease row for the conversation regardless of holder. Used
+        only by a user-initiated hard abort (``/recall``) AFTER the turn was interrupted and a
+        bounded grace wait elapsed. Self-fencing: the killed turn's later flush passes its old
+        holder into the write guard, sees no matching lease, and is refused, so it cannot
+        clobber the rewind. Returns True if a row was removed."""
+        ...
+
     def get_handoff(self, *, session_id: SessionId) -> Optional[HandoffState]:
         """The handoff columns, or None for a missing session or one with no handoff state; never raises."""
         ...
