@@ -40,6 +40,89 @@ class CompactionOutcome:
 # ── Helpers shared by every compression-attempt site ──
 
 
+def _await_compression_cooldown(agent: Any, compressor: Any, remaining_seconds: Any) -> bool:
+    """Wait out a compression-failure cooldown BEFORE an over-threshold turn proceeds.
+
+    Without this, a summary-model cooldown (429 / timeout, up to 600 s) makes every gate
+    skip compression while tool turns keep appending, so context grows past the model
+    budget and the session becomes unrecoverable. The wait is opt-in
+    (``compression.wait_for_cooldown``), interruptible in 200 ms slices (honours /stop),
+    heartbeats every 30 s, and is bounded by ``compression.cooldown_wait_max_seconds``
+    (default 600, clamp 1800). Returns True once the cooldown has cleared; False when the
+    feature is off, the remaining wait exceeds the cap, or the wait was interrupted — the
+    caller then keeps its normal skip/warn path. Local carry re-ported from v0.22.1
+    (f77d48e0).
+    """
+    if not bool(getattr(agent, "compression_wait_for_cooldown", False)):
+        return False
+    try:
+        wait_s = float(remaining_seconds)
+    except (TypeError, ValueError):
+        return False
+    if wait_s <= 0:
+        return True
+    try:
+        cap = int(getattr(agent, "compression_cooldown_wait_max_seconds", 600) or 600)
+    except (TypeError, ValueError):
+        cap = 600
+    cap = max(0, min(cap, 1800))
+    if wait_s > cap:
+        logger.info(
+            "Compression cooldown %.0fs exceeds the wait cap %ss — not waiting; "
+            "oversized turn keeps its blocked/skip path",
+            wait_s, cap,
+        )
+        return False
+
+    def _notice(msg: str) -> None:
+        for method_name in ("_emit_wait_notice", "_emit_status"):
+            fn = getattr(agent, method_name, None)
+            if callable(fn):
+                try:
+                    fn(msg)
+                except Exception:
+                    pass
+                return
+
+    _notice(
+        f"⏳ Compaction model cooling down — waiting {wait_s:.0f}s before continuing "
+        f"(context is over the compression threshold)..."
+    )
+    logger.info(
+        "Over-threshold turn blocked by compression cooldown: waiting %.0fs (cap %ss, session %s)",
+        wait_s, cap, getattr(agent, "session_id", None) or "none",
+    )
+    end_at = time.time() + wait_s
+    slices = 0
+    while time.time() < end_at:
+        if getattr(agent, "_interrupt_requested", False):
+            logger.info("Compression cooldown wait interrupted by user")
+            return False
+        time.sleep(0.2)
+        slices += 1
+        if slices % 150 == 0:  # 150 × 0.2 s = 30 s
+            left = max(0.0, end_at - time.time())
+            touch = getattr(agent, "_touch_activity", None)
+            if callable(touch):
+                try:
+                    touch(f"waiting for compaction cooldown, {int(left)}s left")
+                except Exception:
+                    pass
+    # A durable refresh can re-arm the cooldown (another process persisted a fresh failure).
+    getter = getattr(compressor, "get_active_compression_failure_cooldown", None)
+    if callable(getter):
+        try:
+            still_cooling = getter(refresh=True)
+        except TypeError:
+            still_cooling = getter()
+        except Exception:
+            still_cooling = None
+        if still_cooling:
+            logger.info("Compression cooldown re-armed during the wait — keeping the skip path")
+            return False
+    return True
+
+
 def _clear_overflow_warn(agent: Any) -> None:
     """Re-arm the context-overflow warning dedup (test doubles may lack the method)."""
     # Compression is actually running (block cleared / was never blocked) — reset the blocked-overflow
@@ -283,6 +366,26 @@ def _preflight_compression(
     _compression_cooldown = getattr(
         _compressor, "get_active_compression_failure_cooldown", lambda: None
     )()
+
+    # Opt-in (compression.wait_for_cooldown): when over threshold and blocked by a
+    # summary-model cooldown, wait it out (bounded/interruptible) and re-read state so a
+    # cleared cooldown reaches the normal compress path instead of skipping. Local carry
+    # re-ported from v0.22.1 (f77d48e0).
+    if _compression_cooldown and _await_compression_cooldown(
+        agent, _compressor, _compression_cooldown.get("remaining_seconds", 0.0)
+    ):
+        _compression_cooldown = getattr(
+            _compressor, "get_active_compression_failure_cooldown", lambda: None
+        )()
+        if not _compression_cooldown:
+            logger.info(
+                "Compression cooldown cleared after wait — proceeding with preflight compression"
+            )
+        else:
+            logger.info(
+                "Compression cooldown still active after wait (~%ss) — keeping skip path",
+                int(_compression_cooldown.get("remaining_seconds", 0.0)),
+            )
 
     _should_compress_now = False
     _compress_block_reason = None

@@ -1376,6 +1376,14 @@ def _parse_compression_config(agent, _agent_cfg) -> CompressionSettings:
     from agent.conversation_compression_checkpoint import _refuse_checkpoint_required_on_codex_app_server
     _refuse_checkpoint_required_on_codex_app_server(checkpoint_required, getattr(agent, "api_mode", None))
     app_server_auto, responses_native, compact_threshold = _compression_codex_settings(cfg)
+    # Over-threshold turn whose summary model is in a failure cooldown: wait for the
+    # cooldown (bounded, interruptible) and then compress, instead of skipping and letting
+    # an already-oversized context keep growing. Off by default (upstream behavior).
+    # Local carry re-ported from v0.22.1 (f77d48e0).
+    wait_for_cooldown = _cfg_flag(cfg, "wait_for_cooldown", False)
+    cooldown_wait_max = max(
+        0, min(_parse_config_int(cfg.get("cooldown_wait_max_seconds", 600), 600), 1800)
+    )
     # Opt-in idle compaction: compact up front when a session resumes after this many
     # seconds idle (0 = disabled). Consumed by build_turn_context().
     idle_compact_after_seconds = max(0, int(cfg.get("idle_compact_after_seconds", 0)))
@@ -1426,6 +1434,8 @@ def _parse_compression_config(agent, _agent_cfg) -> CompressionSettings:
         codex_responses_native=responses_native,
         codex_responses_compact_threshold=compact_threshold,
         idle_compact_after_seconds=idle_compact_after_seconds,
+        wait_for_cooldown=wait_for_cooldown,
+        cooldown_wait_max_seconds=cooldown_wait_max,
         prepare_ahead=is_truthy_value(cfg.get("prepare_ahead"), default=False),
     )
 
@@ -1886,6 +1896,8 @@ def _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_c
     )
     agent.max_compression_attempts = cs.max_attempts
     agent.compression_idle_compact_after_seconds = cs.idle_compact_after_seconds
+    agent.compression_wait_for_cooldown = cs.wait_for_cooldown
+    agent.compression_cooldown_wait_max_seconds = cs.cooldown_wait_max_seconds
 
 
 def _enforce_minimum_context(agent):

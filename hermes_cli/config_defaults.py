@@ -679,6 +679,14 @@ DEFAULT_CONFIG = {
         # front, before the first reply. Time-based complement to `threshold`; skipped when already at/below
         # threshold × target_ratio; honors the same cooldown/anti-thrash/lock guards. Example: 1800 = 30 min.
         "idle_compact_after_seconds": 0,
+        # wait_for_cooldown: opt-in. When a turn is over the compression threshold but the
+        # summary model is in a failure cooldown (429/timeout), the default skips compression
+        # and lets the oversized context keep growing. Set true to instead wait out the
+        # cooldown (bounded, interruptible via /stop) and then compress. Local carry f77d48e0.
+        "wait_for_cooldown": False,
+        # Upper bound (seconds) for a wait_for_cooldown pause; clamped to [0, 1800]. A cooldown
+        # longer than this is not awaited and keeps the normal skip/warn path.
+        "cooldown_wait_max_seconds": 600,
         # Opt-in: write the next summary in the background near the trigger; compaction uses (or waits for) it if it still covers the same messages.
         "prepare_ahead": False,
     },

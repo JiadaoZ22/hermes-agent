@@ -22,8 +22,8 @@ from agent.conversation_compression import (
 from agent.conversation_compression_feasibility import ensure_compression_feasibility_checked
 from agent.turn_context import _review_fork_first_request_pending
 from agent.turn_context_compaction import (
-    _apply_grown_window, _blocked_compress_reason, _clear_overflow_warn, _refund_api_call,
-    _reanchor, _reset_retry_state_after_compaction,
+    _apply_grown_window, _await_compression_cooldown, _blocked_compress_reason,
+    _clear_overflow_warn, _refund_api_call, _reanchor, _reset_retry_state_after_compaction,
 )
 
 logger = logging.getLogger("agent.conversation_loop")
@@ -95,6 +95,15 @@ def run_preflight_compression(
     _compression_cooldown = getattr(
         compressor, "get_active_compression_failure_cooldown", lambda: None
     )()
+    # Opt-in (compression.wait_for_cooldown): wait out a summary-model cooldown before an
+    # over-threshold turn proceeds, then re-read so the cleared cooldown reaches the normal
+    # compress branch below. Re-ported from v0.22.1 (f77d48e0).
+    if _compression_cooldown and _await_compression_cooldown(
+        agent, compressor, _compression_cooldown.get("remaining_seconds", 0.0)
+    ):
+        _compression_cooldown = getattr(
+            compressor, "get_active_compression_failure_cooldown", lambda: None
+        )()
     if (
         _eligible
         and not _review_fork_first_request_pending(agent)
