@@ -1946,6 +1946,17 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
                 key_msg_type="image", key_payload={"image_key": image_key},
                 media_tag={"tag": "img", "image_key": image_key},
             )
+            # Topic threads reject receive_id_type=thread_id on message.create (99992402):
+            # retry via reply anchored to a real om_ message in the thread, else at chat root.
+            # Local carry d97597d re-ported (upstream had this workaround for audio only).
+            if (not caption
+                    and not self._response_succeeded(message_response)
+                    and getattr(message_response, "code", None) == 99992402
+                    and (metadata or {}).get("thread_id")):
+                message_response = await self._retry_media_send_in_thread(
+                    metadata=metadata, chat_id=chat_id,
+                    key_payload={"image_key": image_key}, msg_type="image",
+                )
             return self._finalize_send_result(message_response, "image send failed")
         except Exception as exc:
             logger.error("[Feishu] Failed to send image %s: %s", image_path, (shown := describe_proxy_error(exc, env_proxy_for_redaction(_onboard_open_base_url(self._domain_name)))) or exc, exc_info=not shown)
@@ -3551,27 +3562,18 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
                 key_msg_type=resolved_message_type, key_payload=key_payload,
                 media_tag={"tag": "media", "file_key": file_key, "file_name": display_name},
             )
-            # Audio may fail with 99992402 under thread_id routing: retry as a reply to the
-            # thread's last message, then fall back to a plain chat_id send.
+            # Bare media under thread_id routing may hit 99992402 (message.create rejects
+            # receive_id_type=thread_id): retry via reply anchored to a real om_ in the thread,
+            # then fall back to a plain chat_id send. Covers audio and file messages alike via
+            # the shared helper. Local carry d97597d re-ported.
             if (not caption
                     and not self._response_succeeded(message_response)
                     and getattr(message_response, "code", None) == 99992402
-                    and resolved_message_type == "audio"
                     and (metadata or {}).get("thread_id")):
-                payload = json.dumps(key_payload, ensure_ascii=False)
-                thread_msg_id = (metadata or {}).get("reply_to_message_id")
-                if not thread_msg_id:
-                    thread_msg_id = await self._fetch_last_message_in_thread((metadata or {}).get("thread_id"))
-                if thread_msg_id:
-                    logger.info("[Feishu] Audio: retrying via reply API in thread")
-                    message_response = await self._feishu_send_with_retry(
-                        chat_id=chat_id, msg_type="audio", payload=payload, reply_to=thread_msg_id, metadata=metadata,
-                    )
-                if not self._response_succeeded(message_response):
-                    logger.warning("[Feishu] Audio send failed in thread, retrying with chat_id")
-                    message_response = await self._feishu_send_with_retry(
-                        chat_id=chat_id, msg_type="audio", payload=payload, reply_to=None, metadata=None,
-                    )
+                message_response = await self._retry_media_send_in_thread(
+                    metadata=metadata, chat_id=chat_id,
+                    key_payload=key_payload, msg_type=resolved_message_type,
+                )
             return self._finalize_send_result(message_response, "file send failed")
         except Exception as exc:
             logger.error("[Feishu] Failed to send file %s: %s", file_path, (shown := describe_proxy_error(exc, env_proxy_for_redaction(_onboard_open_base_url(self._domain_name)))) or exc, exc_info=not shown)
@@ -3591,6 +3593,39 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
         return await self._feishu_send_with_retry(
             chat_id=chat_id, msg_type=msg_type, payload=payload, reply_to=reply_to, metadata=metadata,
         )
+
+    async def _retry_media_send_in_thread(
+        self, *, metadata: Optional[Dict[str, Any]], chat_id: str,
+        key_payload: Dict[str, str], msg_type: str,
+    ) -> Any:
+        """Fallback when a bare media send to a Topic thread hits ``99992402``.
+
+        ``message.create`` rejects ``receive_id_type=thread_id`` (only open_id/user_id/union_id/
+        email/chat_id are valid), so retry via ``message.reply`` anchored to a REAL ``om_`` message
+        in the thread with reply_in_thread; if that is unavailable, send to the parent chat (the
+        media then appears at chat root rather than being lost). Mirrors the proven audio path,
+        generalized for image/file/audio. Local carry d97597d re-ported onto v0.23.3.
+        """
+        payload = json.dumps(key_payload, ensure_ascii=False)
+        thread_msg_id = (metadata or {}).get("reply_to_message_id")
+        message_response = None
+        if not thread_msg_id:
+            _tid = str((metadata or {}).get("thread_id") or "")
+            if _tid:
+                thread_msg_id = await self._fetch_last_message_in_thread(_tid)
+        if thread_msg_id:
+            logger.info("[Feishu] %s: retrying via reply API in thread", msg_type)
+            message_response = await self._feishu_send_with_retry(
+                chat_id=chat_id, msg_type=msg_type, payload=payload,
+                reply_to=thread_msg_id, metadata=metadata,
+            )
+        if not self._response_succeeded(message_response):
+            logger.warning("[Feishu] %s send failed in thread, retrying with chat_id", msg_type)
+            message_response = await self._feishu_send_with_retry(
+                chat_id=chat_id, msg_type=msg_type, payload=payload,
+                reply_to=None, metadata=None,
+            )
+        return message_response
 
     async def _fetch_last_message_in_thread(self, thread_id: str) -> Optional[str]:
         """Fetch the last message_id in a thread for reply-based routing."""
