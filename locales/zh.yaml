@@ -3218,6 +3218,7 @@ cli:
     project_skills_untrusted: "◆ 在 {root} 中发现 {count} 个项目技能但未加载 — 运行 `hermes skills trust` 以启用。"
   command:
     unknown_nothing_sent: "未知命令 {command} — 未发送任何内容。{hint}"
+    gateway_only: "⛔ /{command} 仅能在网关/消息平台会话（Telegram、飞书、Discord 等）中使用，不能在本地终端对话里运行。请执行 `hermes gateway run` 后在该会话中使用。"
     did_you_mean_one: "你是想输入 {suggestion} 吗？"
     type_help: "输入 /help 查看完整列表。"
     ambiguous: "命令有歧义：{command}"

@@ -1194,6 +1194,12 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
                 session_key=getattr(self, "session_id", None), platform="cli",
             )
         if entry is None:
+            # A registered gateway/messaging-only command (e.g. /recall, /approve, /topic) has no
+            # local handler: say so precisely instead of falling through to the generic "unknown
+            # command" copy, which wrongly suggests the command doesn't exist.
+            if _cmd_def is not None and getattr(_cmd_def, "gateway_only", False):
+                _cprint(f"\033[1;31m{_t('cli.command.gateway_only', command=canonical)}\033[0m")
+                return True
             return self._process_unregistered_slash(cmd_original, cmd_lower)
         from hermes_cli.gateway_cli_commands import EXIT_SESSION, run as run_gateway_command
         if answered := run_gateway_command(self, canonical, cmd_original):

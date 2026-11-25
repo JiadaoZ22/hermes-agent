@@ -3319,6 +3319,7 @@ cli:
     project_skills_untrusted: "◆ {count} project skill(s) found in {root} but not loaded — run `hermes skills trust` to enable them."
   command:
     unknown_nothing_sent: "Unknown command {command} — nothing was sent.{hint}"
+    gateway_only: "⛔ /{command} is only available on a gateway/messaging session (Telegram, Feishu, Discord, …), not in this local terminal chat. Run `hermes gateway run` and use it there."
     did_you_mean_one: "Did you mean {suggestion}?"
     type_help: "Type /help for the full list."
     ambiguous: "Ambiguous command: {command}"
