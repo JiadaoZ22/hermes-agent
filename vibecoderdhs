@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""
+vibecoderdhs CLI launcher (product alias for the isolated Hermes v0.23.3 build).
+
+This is the in-checkout entry point named `vibecoderdhs`. It behaves like the
+`hermes` command (same ``hermes_cli.main:main`` entry point) and supports the same
+subcommands (``gateway``, ``cron``, ``doctor``, ``workspace``, ...). The distinct
+name is the product surface; behavior is identical to `hermes` for this build.
+"""
+
+if __name__ == "__main__":
+    from hermes_cli.main import main
+    main()
