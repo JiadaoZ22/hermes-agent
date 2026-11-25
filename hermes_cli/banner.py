@@ -10,7 +10,7 @@ from pathlib import Path
 from hermes_cli import source_check
 # Historical updater import (tests/compat/old_updater_surface.json). In-tree callers use the owner.
 from hermes_cli.source_check import _github_compare_behind
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from hermes_cli._startup_fast import project_root_str
 
@@ -404,7 +404,7 @@ _BANNER_SNAPSHOT_VERSION = 1
 
 
 def _banner_snapshot_path() -> Path:
-    return get_hermes_home() / "cache" / "banner_snapshot.json"
+    return get_data_dir("cache", "banner_snapshot.json")
 
 
 def banner_snapshot_fingerprint() -> Optional[str]:

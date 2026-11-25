@@ -6,6 +6,7 @@ imported late here, never at module level).
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import os
 import tempfile
@@ -25,7 +26,7 @@ _PENDING_DELETE_DIR = "plugin-pending-delete"
 def _pending_delete_root() -> Path:
     """``<HERMES_HOME>/cache/plugin-pending-delete``: trees a running process still held at removal."""
     from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / _PENDING_DELETE_DIR
+    return get_data_dir("cache") / _PENDING_DELETE_DIR
 
 
 def sweep_pending_plugin_deletes() -> None:

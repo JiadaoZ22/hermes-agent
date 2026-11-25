@@ -7,6 +7,7 @@ step may only persist values that differ from the schema default (plus removals/
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import contextvars
 import copy
@@ -324,7 +325,7 @@ def _installed_user_plugins(disabled: set) -> list[str]:
     _c = _cfg()
     found: list[str] = []
     try:
-        user_plugins_dir = _c.get_hermes_home() / "plugins"
+        user_plugins_dir = get_data_dir("plugins")
         if user_plugins_dir.is_dir():
             for child in sorted(user_plugins_dir.iterdir()):
                 if not child.is_dir():
@@ -378,7 +379,7 @@ def _migrate_to_23(results: dict[str, Any], quiet: bool) -> None:
 
     if _local_files_allowed():
         try:
-            curator_dir = _c.get_hermes_home() / "logs" / "curator"
+            curator_dir = get_data_dir("logs", "curator")
             curator_dir.mkdir(parents=True, exist_ok=True)
         except Exception as e:
             results["warnings"].append(f"Could not create {curator_dir}: {e}")

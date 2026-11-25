@@ -13,6 +13,7 @@ audio libraries.
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import logging
 import os
@@ -151,7 +152,7 @@ _SHERPA_KWS_MODEL_DIR = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 
 def _sherpa_model_root() -> Path:
     from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / "wakewords"
+    return get_data_dir("cache", "wakewords")
 
 
 def _ensure_sherpa_model(root: Optional[Path] = None) -> Path:

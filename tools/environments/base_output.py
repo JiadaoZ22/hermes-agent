@@ -14,7 +14,7 @@ from collections import deque
 from pathlib import Path
 from typing import IO, Callable, Protocol
 
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 from tools.environments.fd_wait import open_fd_waiter
 from tools.tool_output_truncate import head_tail_split, truncation_notice
 from hermes_cli._subprocess_compat import windows_hide_flags
@@ -220,7 +220,7 @@ def _new_output_collector(proc, bounded_capture: bool, control_marker: str = "")
     if not host_feature_enabled("tool_host_artifacts"):  # a hosted agent's output is never teed here
         return _BoundedOutputCollector(capture_limit, control_marker=control_marker)
     try:
-        spill_dir = get_hermes_home() / "cache" / "terminal-output"
+        spill_dir = get_data_dir("cache", "terminal-output")
         spill_path = spill_dir / f"out-{int(time.time())}-{os.getpid()}-{id(proc) & 0xffff:x}.log"
         if spill_dir.is_dir():
             cutoff = time.time() - _SPILL_MAX_AGE_S

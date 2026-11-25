@@ -26,7 +26,8 @@ def get_hermes_home():
 
 
 def _sessions_dir() -> Path:
-    return get_hermes_home() / "sessions"
+    from hermes_constants import get_data_dir
+    return get_data_dir("sessions")
 
 
 def _size_mb(path) -> float:

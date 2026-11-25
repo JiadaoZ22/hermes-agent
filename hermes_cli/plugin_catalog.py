@@ -15,6 +15,7 @@ cached copy regardless of age, then falls back to the in-tree copy when no valid
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import dataclasses
 import json
@@ -344,7 +345,7 @@ def match_removed(
 
 def _live_cache_path() -> Path:
     from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / "plugin-catalog.json"
+    return get_data_dir("cache", "plugin-catalog.json")
 
 
 def invalidate_live_cache_for_home(home: Path) -> None:

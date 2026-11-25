@@ -1,5 +1,6 @@
 """Dashboard UI assets: SPA mount, theme normalisation/bootstrap CSS, dashboard-plugin discovery and the plugins-hub merge.
 """
+from hermes_constants import get_data_dir
 
 import asyncio
 import logging
@@ -793,7 +794,7 @@ def _merged_plugins_hub(force_refresh: bool = False) -> dict[str, Any]:
     disabled_set = _get_disabled_set()
     enabled_set = _get_enabled_set()
     hidden_plugins: list = cfg_get(load_config(), "dashboard", "hidden_plugins", default=[]) or []
-    plugins_root_resolved = (get_hermes_home() / "plugins").resolve()
+    plugins_root_resolved = (get_data_dir("plugins")).resolve()
     rows: list[dict[str, Any]] = []
 
     # One kill-list resolution for the whole rebuild: resolving per row costs a live-catalog

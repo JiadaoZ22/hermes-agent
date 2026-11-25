@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from typing import Any, Literal
 from unittest.mock import patch
 
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 
 
 class _DoctorLoadError(RuntimeError):
@@ -305,7 +305,7 @@ def resolve_plugin_path(target: str | os.PathLike[str] | None = None) -> Path:
 
     candidates: list[Path] = []
     if _is_plugin_id(raw):
-        candidates.append(get_hermes_home() / "plugins" / raw)
+        candidates.append(get_data_dir("plugins") / raw)
         try:
             from hermes_cli.plugins import get_bundled_plugins_dir
             bundled = get_bundled_plugins_dir()

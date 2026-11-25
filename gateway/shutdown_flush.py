@@ -10,6 +10,7 @@ deletes each file on success), ``flush_agent_history_to_file`` (DB flush raised)
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import contextlib
 import itertools
@@ -45,7 +46,7 @@ _REPLAYED_UNREMOVABLE: set[Path] = set()
 def _get_flush_dir():
     """Return the pending-messages flush directory under the active HERMES_HOME."""
     from hermes_constants import get_hermes_home
-    flush_dir = get_hermes_home() / "pending_messages"
+    flush_dir = get_data_dir("pending_messages")
     from hermes_constants import assert_named_profile_home_live
     assert_named_profile_home_live(flush_dir)
     make_user_dir(flush_dir, parents=True, exist_ok=True, mode=0o700)

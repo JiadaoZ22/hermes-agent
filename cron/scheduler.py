@@ -40,7 +40,12 @@ if str(_checkout_root) not in sys.path:
     sys.path.append(str(_checkout_root))
 
 from cron.worker_bootstrap import WORKER_MARKER, finish_worker_boot
-from hermes_constants import get_hermes_home, hermes_home_key
+from hermes_constants import (
+    WORKSPACE_RELOCATABLE_DIRS,
+    get_data_dir,
+    get_hermes_home,
+    hermes_home_key,
+)
 from hermes_cli.observability.shared_metrics_gateway import note_cron_execution, note_cron_skipped
 from cron.env_settings import cron_env_setting
 from hermes_cli._subprocess_compat import windows_hide_flags
@@ -952,7 +957,7 @@ def _record_forced_release(job_id: str, name: str, age_seconds: float, allowance
         _forced_releases.append(entry)
         del _forced_releases[:-_FORCED_RELEASE_HISTORY]
     try:
-        path = _get_hermes_home() / "cron" / "inflight_forced_releases.jsonl"
+        path = _get_data_dir("cron", "inflight_forced_releases.jsonl")
         _ensure_cron_dir(path.parent)
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry) + "\n")
@@ -1246,7 +1251,7 @@ def _shutdown_parallel_pool() -> None:
 atexit.register(_shutdown_parallel_pool)
 # Per-fire usage audit log; resolves via _get_hermes_home() so profile-scoped paths work.
 def _usage_audit_path() -> Path:
-    return _get_hermes_home() / "cron" / "usage_audit.jsonl"
+    return _get_data_dir("cron", "usage_audit.jsonl")
 
 
 def _utcnow_iso_ms() -> str:
@@ -1298,6 +1303,25 @@ def _get_hermes_home() -> Path:
     profile's home (its .env, config.yaml, scripts, skills).
     """
     return _hermes_home or get_hermes_home()
+
+
+def _get_data_dir(name: str, *subparts: str) -> Path:
+    """Profile-isolation-safe replacement for ``_get_hermes_home()/<name>``.
+
+    The workspace root is a property of the *launch* profile's environment. When cron is
+    profile-scoped — either via the module-level ``_hermes_home`` override or a test/host that
+    monkeypatches :func:`_get_hermes_home` — its effective home differs from the default global
+    home. In that case data must stay under THAT home, exactly as the pre-workspace code did;
+    routing through the global ``get_data_dir`` would anchor it at the launch root (or ignore the
+    patched seam) and break profile isolation (#4707). Only when the effective home IS the default
+    do we delegate to the workspace-aware resolver.
+    """
+    effective_home = _get_hermes_home()
+    if effective_home != get_hermes_home() or name not in WORKSPACE_RELOCATABLE_DIRS:
+        base = effective_home / name
+    else:
+        base = get_data_dir(name)
+    return base.joinpath(*subparts) if subparts else base
 
 
 def _get_lock_paths() -> tuple[Path, Path]:
@@ -3579,7 +3603,7 @@ def _launch_external_cron_worker(job: dict) -> bool:
     """
     execution_id = str(job["execution_id"])
     job_id = str(job["id"])
-    handoff_dir = _get_hermes_home() / "cron" / "external-workers"
+    handoff_dir = _get_data_dir("cron", "external-workers")
     payload_path = handoff_dir / f"{execution_id}.json"
     ack_path = handoff_dir / f"{execution_id}.ready"
     # Captured so a worker that dies before its acknowledgement can name the cause (#112729).

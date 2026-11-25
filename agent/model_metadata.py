@@ -27,7 +27,7 @@ from agent.model_metadata_memo_keys import endpoint_disk_slot as _endpoint_disk_
 
 from utils import atomic_json_write, base_url_host_matches, base_url_hostname
 
-from hermes_constants import OPENROUTER_MODELS_URL, openrouter_variant_base
+from hermes_constants import OPENROUTER_MODELS_URL, openrouter_variant_base, get_data_dir
 from agent.message_metadata import PERSISTENCE_ONLY_MESSAGE_FIELDS, unpriced_replay_fields, without_persistence_fields
 from agent.replayed_reasoning import codex_reasoning_replay_tokens, strip_opaque_replay_items
 from agent.model_metadata_token_memo import (  # _MSG_TOKENS_CACHE: tests and benches read it here
@@ -157,7 +157,7 @@ _LOCAL_PROBE_DISK_TTL_SECONDS = 300.0
 
 def _cache_file(name: str) -> Path:
     from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / name
+    return get_data_dir("cache") / name
 
 
 def _load_json_dict(path: Path) -> dict[str, Any]:

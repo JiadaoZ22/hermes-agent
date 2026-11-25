@@ -7,6 +7,7 @@ Usage:
     hermes --version           # Show version and update status
     hermes <cmd> --help        # Per-command help
 """
+from hermes_constants import get_data_dir
 
 # hermes_bootstrap must be the very first import — it sets up UTF-8 stdio on
 # Windows (no-op on POSIX). Guarded: after a ``git pull`` / interrupted
@@ -318,6 +319,7 @@ from hermes_cli.subcommands.bundles import build_bundles_parser
 from hermes_cli.subcommands.curator import build_curator_parser
 from hermes_cli.subcommands.pets import build_pets_parser
 from hermes_cli.subcommands.clipboard import build_clipboard_parser
+from hermes_cli.subcommands.workspace import build_workspace_parser
 from hermes_cli.subcommands.journey import build_journey_parser
 from hermes_cli.subcommands.computer_use import build_computer_use_parser
 from hermes_cli.subcommands.sessions import build_sessions_parser, cmd_sessions_lazy
@@ -847,7 +849,7 @@ def _termux_bundled_skills_fingerprint() -> str:
 
 
 def _termux_bundled_skills_stamp_path() -> Path:
-    return get_hermes_home() / "skills" / ".termux_bundled_sync_stamp"
+    return get_data_dir("skills", ".termux_bundled_sync_stamp")
 
 
 def _termux_bundled_skills_sync_needed() -> bool:
@@ -3149,6 +3151,7 @@ def _build_cli_parser():
     build_curator_parser(subparsers)
     build_pets_parser(subparsers)
     build_clipboard_parser(subparsers)
+    build_workspace_parser(subparsers)
     build_journey_parser(subparsers)
     build_memory_parser(subparsers, cmd_memory=cmd_memory)
     build_tools_parser(subparsers, cmd_tools=cmd_tools)

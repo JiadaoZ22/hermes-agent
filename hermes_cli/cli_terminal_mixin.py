@@ -21,7 +21,7 @@ from hermes_cli.cli_render import (
     _set_paint_gate,
     _take_suspect_rows,
 )
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 
 
 # A replay ``fit`` with no room: nothing is replayed.
@@ -583,7 +583,7 @@ class CLITerminalMixin:
         from hermes_cli.clipboard import save_clipboard_image
         self._image_counter += 1
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        img_path = get_hermes_home() / "images" / f"clip_{ts}_{self._image_counter}.png"
+        img_path = get_data_dir("images", f"clip_{ts}_{self._image_counter}.png")
         if save_clipboard_image(img_path):
             self._attached_images.append(img_path)
             return True

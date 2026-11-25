@@ -3,6 +3,7 @@
 Split out of ``hermes_cli/main.py``. Names that still live in main (``PROJECT_ROOT``, ...)
 are imported lazily inside the functions that use them (avoids an import cycle).
 """
+from hermes_constants import get_data_dir
 
 import contextlib
 import os
@@ -430,7 +431,7 @@ def _respawn_dashboard_processes(commands: list[list[str]]) -> list[list[str]]:
     respawned: list[list[str]] = []
     spawned: list[tuple[list[str], list[str], subprocess.Popen]] = []
     failed: list[tuple[list[str], list[str], str]] = []
-    log_path = get_hermes_home() / "logs" / "dashboard-restart.log"
+    log_path = get_data_dir("logs", "dashboard-restart.log")
     with contextlib.suppress(OSError):
         log_path.parent.mkdir(parents=True, exist_ok=True)
 

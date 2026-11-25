@@ -27,6 +27,7 @@ plugin's own backend can be checked by recording the same two things. They raise
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import contextlib
 import hashlib
@@ -539,7 +540,7 @@ def check_media_never_read_on_host(provider: RecordingSandboxProvider, a: Scope,
     import asyncio
     from hermes_constants import get_hermes_home
     from tools.image_source import ImageResolutionError, ResolveContext, resolve_image_source
-    cache = get_hermes_home() / "cache" / "images"
+    cache = get_data_dir("cache", "images")
     cache.mkdir(parents=True, exist_ok=True)
     planted = [host_dir / "photo.png", cache / f"inbound-{uuid.uuid4().hex[:8]}.png"]
     for path in planted:

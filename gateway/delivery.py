@@ -1,5 +1,6 @@
 """Delivery routing for cron job outputs and agent responses, by target: explicit ("telegram:123456789"),
 platform home channel ("telegram"), origin (back to where the job was created), or local (files)."""
+from hermes_constants import get_data_dir
 
 import logging
 import re
@@ -208,7 +209,7 @@ class DeliveryRouter:
                  dead_targets: Optional[DeadTargetRegistry] = None):  # profile-local registry when omitted
         self.config = config
         self.adapters = adapters or {}
-        self.output_dir = get_hermes_home() / "cron" / "output"
+        self.output_dir = get_data_dir("cron", "output")
         self.dead_targets = dead_targets or DeadTargetRegistry()
 
     async def deliver(self, content: str, targets: list[DeliveryTarget], job_id: Optional[str] = None,
@@ -263,7 +264,7 @@ class DeliveryRouter:
     def _save_full_output(self, content: str, job_id: str) -> Path:
         """Save full cron output to disk and return the file path."""
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        path = get_hermes_home() / "cron" / "output" / f"{job_id}_{timestamp}.txt"
+        path = get_data_dir("cron", "output", f"{job_id}_{timestamp}.txt")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
         return path

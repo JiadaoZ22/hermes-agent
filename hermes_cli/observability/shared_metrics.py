@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from hermes_cli.sqlite_util import add_column_if_missing, write_txn
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 from utils import atomic_json_write
 
 from .shared_metrics_contract import (
@@ -209,7 +209,7 @@ class SharedMetricsStore:
     def __init__(
         self, database_path: Path | None = None, outbox_directory: Path | None = None
     ) -> None:
-        root = get_hermes_home() / "telemetry" / "shared_metrics"
+        root = get_data_dir("telemetry", "shared_metrics")
         self.database_path = database_path or root / "metrics.sqlite3"
         self.outbox_directory = outbox_directory or root / "outbox"
         _ensure_private(self.database_path.parent, 0o700)

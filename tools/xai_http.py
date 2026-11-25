@@ -1,6 +1,7 @@
 """Shared helpers for direct xAI HTTP integrations."""
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import datetime
 import json
@@ -147,7 +148,7 @@ def maybe_mark_xai_storage_notice_seen(section_name: str) -> Optional[str]:
         return None
     try:
         from hermes_constants import get_hermes_home
-        marker_dir = get_hermes_home() / "state"
+        marker_dir = get_data_dir("state")
         marker_dir.mkdir(parents=True, exist_ok=True)
         marker = marker_dir / f"{section_name}_xai_storage_notice_seen"
         if marker.exists():

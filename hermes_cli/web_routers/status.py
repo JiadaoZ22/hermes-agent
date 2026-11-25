@@ -28,7 +28,7 @@ from hermes_cli import __release_date__
 from hermes_cli.config import get_config_path, get_env_path
 from hermes_cli.isolated_scope import isolated_launch_profile, scope_to_launch_profile
 from hermes_cli.version_info import get_version_info
-from hermes_constants import get_process_hermes_home, profile_name_for_home
+from hermes_constants import get_process_hermes_home, profile_name_for_home, get_data_dir
 from hermes_cli.web_models import CuratorPause, LearningNodeRef, LearningNodeEdit, DebugShareRequest
 from hermes_cli.web_routers._common import config_scoped_to_thread, destructive_profile, scoped_to_thread
 from hermes_cli.web_routers.status_public import redact_status_for_unverified
@@ -953,7 +953,7 @@ async def get_logs(
     if not log_name:
         raise HTTPException(status_code=400, detail=f"Unknown log file: {file}")
     with _config_profile_scope(profile):
-        log_path = get_hermes_home() / "logs" / log_name
+        log_path = get_data_dir("logs") / log_name
     if not log_path.exists():
         return {"file": file, "lines": []}
 

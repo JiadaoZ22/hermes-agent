@@ -3,6 +3,7 @@
 Split out of ``hermes_cli/main.py``. Names that still live in main (``PROJECT_ROOT``, ...)
 are imported lazily inside the functions that use them (avoids an import cycle).
 """
+from hermes_constants import get_data_dir
 
 from pm import install_hint
 import sys
@@ -21,7 +22,7 @@ def _cmd_memory_off():
 
 def _cmd_memory_reset(args):
     from hermes_constants import get_hermes_home, display_hermes_home
-    mem_dir = get_hermes_home() / "memories"
+    mem_dir = get_data_dir("memories")
     target = getattr(args, "target", "all")
     files_to_reset = []
     if target in {"all", "memory"}:

@@ -8,7 +8,7 @@ import os
 import uuid
 from typing import Any, Dict
 
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ class DebugSession:
         self.tool_name = tool_name
         self.enabled = os.getenv(env_var, "false").lower() == "true"
         self.session_id = str(uuid.uuid4()) if self.enabled else ""
-        self.log_dir = get_hermes_home() / "logs"
+        self.log_dir = get_data_dir("logs")
         self._calls: list[dict[str, Any]] = []
         self._start_time = _now() if self.enabled else ""
         if self.enabled:

@@ -12,6 +12,7 @@ deleting a memory rewrites its file under the memory tool's lock.
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 from pathlib import Path
 from typing import Any, Callable
@@ -60,7 +61,7 @@ def _locate_memory(node_id: str) -> tuple[Path, list[str], int]:
     from tools.memory_tool import MemoryStore
 
     source, gidx, fingerprint = _parse_memory_id(node_id)
-    path = get_hermes_home() / "memories" / _MEMORY_FILES[source]
+    path = get_data_dir("memories") / _MEMORY_FILES[source]
     if not path.exists():
         raise ValueError(f"{path.name} not found")
     chunks = MemoryStore._read_file(path)

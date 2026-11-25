@@ -4,6 +4,7 @@ child at idle dashboard startup. Entries are keyed by server name + a fingerprin
 connection config (command/args/url/tools filters)."""
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import hashlib
 import json
@@ -21,7 +22,7 @@ _cache_lock = threading.Lock()
 
 def _cache_path() -> Path:
     from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / _CACHE_FILENAME
+    return get_data_dir("cache") / _CACHE_FILENAME
 
 
 def config_fingerprint(config: dict) -> str:

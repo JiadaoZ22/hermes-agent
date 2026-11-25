@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone, UTC
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set
 
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 from agent.skill_utils import get_disabled_skill_names
 from tools import skill_usage
 from utils import atomic_json_write
@@ -37,7 +37,7 @@ DEFAULT_CONSOLIDATE = False
 # --- .curator_state — persistent scheduler + status ---
 
 def _state_file() -> Path:
-    return get_hermes_home() / "skills" / ".curator_state"
+    return get_data_dir("skills", ".curator_state")
 
 
 def load_state() -> dict[str, Any]:
@@ -463,7 +463,7 @@ CURATOR_REVIEW_PROMPT = (
 
 def _reports_root() -> Path:
     """``~/.hermes/logs/curator/`` (telemetry next to agent.log, not under skills/). mkdir'd here too so gateway-only / bare-library entry paths work."""
-    root = get_hermes_home() / "logs" / "curator"
+    root = get_data_dir("logs", "curator")
     try:
         root.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -1174,7 +1174,7 @@ _CLAIM_STALE_SECONDS = 3600.0
 
 
 def _run_claim_path() -> Path:
-    return get_hermes_home() / "skills" / ".locks" / "curator-run"
+    return get_data_dir("skills", ".locks", "curator-run")
 
 
 def _claim_run() -> bool:

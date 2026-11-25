@@ -4,6 +4,7 @@ operations (doctor/backup/import/hooks/checkpoints) dashboard routes.
 Helpers/state that tests monkeypatch on ``web_server`` stay there and are
 reached through the late-binding seam (cycle-safe).
 """
+from hermes_constants import get_data_dir
 
 import asyncio
 import contextlib
@@ -519,7 +520,7 @@ async def get_memory_status(profile: Optional[str] = None):
         cfg = load_config()
         mem = cfg.get("memory")
         active = _normalize_memory_provider_name(mem.get("provider")) if isinstance(mem, dict) else ""
-        mem_dir = get_hermes_home() / "memories"
+        mem_dir = get_data_dir("memories")
         files = {}  # sizes so the UI can show what a reset would erase
         for fname, key in _MEMORY_FILES:
             path = mem_dir / fname
@@ -558,7 +559,7 @@ async def reset_memory(body: MemoryReset, profile: Optional[str] = None):
     profile = destructive_profile(profile, "POST /api/memory/reset")
 
     def _run():
-        mem_dir = get_hermes_home() / "memories"
+        mem_dir = get_data_dir("memories")
         deleted = []
         for fname, key in _MEMORY_FILES:
             path = mem_dir / fname
@@ -595,7 +596,7 @@ async def run_security_audit(profile: Optional[str] = None):
 def _dashboard_backup_dir(profile: Optional[str] = None) -> Path:
     """``<profile home>/backups`` — the archive belongs to the profile it backs up."""
     with _config_profile_scope(profile):
-        return get_hermes_home() / "backups"
+        return get_data_dir("backups")
 
 
 @router.post("/api/ops/backup")

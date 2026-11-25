@@ -2,6 +2,7 @@
 timeout/failure handling, result-entry assembly and cleanup (``_ChildRun``)."""
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import logging
 import contextvars
@@ -254,7 +255,7 @@ def _dump_subagent_timeout_diagnostic(
     try:
         from hermes_constants import get_hermes_home
         import datetime as _dt
-        logs_dir = get_hermes_home() / "logs"
+        logs_dir = get_data_dir("logs")
         try:
             logs_dir.mkdir(parents=True, exist_ok=True)
         except Exception:

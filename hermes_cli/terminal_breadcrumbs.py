@@ -3,6 +3,7 @@ function raises; without a stable terminal identity (no tty, no known multiplexe
 falls back to latest-session. Gated by ``session.terminal_continue`` (default true)."""
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import json
 import os
@@ -26,7 +27,7 @@ _SANITIZE_RE = re.compile(r"[^A-Za-z0-9._-]")
 
 def _breadcrumbs_dir() -> Path:
     from hermes_constants import get_hermes_home
-    return get_hermes_home() / "terminal-sessions"
+    return get_data_dir("terminal-sessions")
 
 
 def _sanitize(raw: str) -> str:

@@ -5,6 +5,7 @@ binding on ``hermes_cli.gateway``) so the seams tests and callers patch on the f
 intercepting the moved code.
 """
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 from pathlib import Path
 import contextlib
@@ -121,7 +122,7 @@ def _launchctl_bootstrap(domain: str, plist_path, label: str, *, timeout: int = 
 
 def _launchd_reload_log_path() -> Path:
     """Path the launchd reload watchdog tails for persistent-orphan detection."""
-    return _gw().get_hermes_home() / "logs" / "launchd-reload.log"
+    return get_data_dir("logs", "launchd-reload.log")
 
 
 def _append_launchd_reload_log(message: str) -> None:
@@ -297,7 +298,7 @@ def _spawn_detached_gateway() -> bool:
     from hermes_cli._subprocess_compat import windows_detach_popen_kwargs
     from hermes_constants import get_hermes_home
     from tools.environments.local import served_profile_child_env
-    log_dir = _gw().get_hermes_home() / "logs"
+    log_dir = get_data_dir("logs")
     log_dir.mkdir(parents=True, exist_ok=True)
     child_env = served_profile_child_env(
         target_home=get_hermes_home(), inherit_credentials=True,
@@ -376,7 +377,7 @@ def generate_launchd_plist() -> str:
     # Stable cwd anchor — never the volatile source checkout (same rot risk as systemd's WorkingDirectory).
     working_dir = _gw()._stable_service_working_dir()
     hermes_home = str(_gw().get_hermes_home().resolve())
-    log_dir = _gw().get_hermes_home() / "logs"
+    log_dir = get_data_dir("logs")
     log_dir.mkdir(parents=True, exist_ok=True)
     label = _gw().get_launchd_label()
 
@@ -384,7 +385,7 @@ def generate_launchd_plist() -> str:
     # systemd unit) so node stays resolvable even if the shell PATH changes, then the shell PATH.
     priority_dirs = service_path_prefix_entries()
     # Only the prefix may carry a store Node: a refresh run inside the gateway inherits the old plist PATH.
-    store_node = str(_gw().get_hermes_home() / "tools" / "node-")
+    store_node = str(get_data_dir("tools", "node-"))
     shell_dirs = [p for p in os.environ.get("PATH", "").split(":") if p and not p.startswith(store_node)]
     sane_path = ":".join(dict.fromkeys(priority_dirs + shell_dirs))
 
@@ -500,7 +501,7 @@ def normalize_plist_path_for_comparison(text: str) -> str:
     from html import unescape
 
     keep = len(service_path_prefix_entries())
-    managed_node_prefix = str(_gw().get_hermes_home() / "tools" / "node-")
+    managed_node_prefix = str(get_data_dir("tools", "node-"))
 
     def _mask(match: re.Match[str]) -> str:
         entries = [part for part in match.group(2).split(":") if part]
@@ -1070,7 +1071,7 @@ def launchd_status(deep: bool = False):
             print(f"  Detached gateway process is running (PID {fallback_pid})")
 
     if deep:
-        log_file = _gw().get_hermes_home() / "logs" / "gateway.log"
+        log_file = get_data_dir("logs", "gateway.log")
         if log_file.exists():
             print()
             print("Recent logs:")

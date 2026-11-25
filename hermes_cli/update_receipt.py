@@ -28,6 +28,7 @@ receipt records that the install is not in-place updatable.
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import contextvars
 import copy
@@ -243,7 +244,7 @@ def _receipt_dirs() -> list[Path]:
     pm status`` reads only that one)."""
     from hermes_constants import get_hermes_home
 
-    root, profile = _receipt_dir(), get_hermes_home() / "logs" / "update_receipts"
+    root, profile = _receipt_dir(), get_data_dir("logs", "update_receipts")
     return [root] if profile.resolve() == root.resolve() else [root, profile]
 
 
@@ -822,7 +823,7 @@ def _park_metric_receipt(data: dict[str, Any], enabled: Optional[bool]) -> None:
     from hermes_constants import get_hermes_home
     from hermes_cli.runtime_state import _atomic_bytes
 
-    pending = get_hermes_home() / "telemetry" / "shared_metrics" / "pending_updates"  # = PENDING_DIRNAME
+    pending = get_data_dir("telemetry", "shared_metrics", "pending_updates")  # = PENDING_DIRNAME
     if enabled is False:
         import shutil
 

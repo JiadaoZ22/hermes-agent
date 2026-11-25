@@ -4,6 +4,7 @@ When a message is sent to a platform (send_message or cron delivery), append a
 "delivery-mirror" record to the target session's transcript so the receiving-side
 agent knows what was sent.  Standalone: works from CLI, cron and gateway contexts.
 """
+from hermes_constants import get_data_dir
 
 import json
 import logging
@@ -15,7 +16,7 @@ from hermes_cli.config import get_hermes_home
 
 logger = logging.getLogger(__name__)
 
-_SESSIONS_DIR = get_hermes_home() / "sessions"
+_SESSIONS_DIR = get_data_dir("sessions")
 _SESSIONS_INDEX = _SESSIONS_DIR / "sessions.json"
 _SESSIONS_INDEX_AT_IMPORT = _SESSIONS_INDEX
 
@@ -26,7 +27,7 @@ def _resolve_sessions_index() -> Path:
     serves every profile, so the import-time constant would resolve every profile's pre-migration
     session lookup against the launch profile's index."""
     return (_SESSIONS_INDEX if _SESSIONS_INDEX != _SESSIONS_INDEX_AT_IMPORT
-            else get_hermes_home() / "sessions" / "sessions.json")
+            else get_data_dir("sessions", "sessions.json"))
 
 
 def _origin_user_id(entry: dict) -> str:

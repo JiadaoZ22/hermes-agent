@@ -1,6 +1,7 @@
 """Gateway/process helpers for the dashboard: per-profile gateway topology (+cache), action
 subprocess spawning, gateway restart plumbing, system platform display.
 """
+from hermes_constants import get_data_dir
 
 import logging
 import json
@@ -292,7 +293,7 @@ def _display_system_platform(*, system: str, release: str, version: str, platfor
 # returns immediately; stdin is DEVNULL so stray input() fails fast; stdout/stderr stream to
 # ~/.hermes/logs/<action>.log which the dashboard tails.
 
-_ACTION_LOG_DIR: Path = get_hermes_home() / "logs"
+_ACTION_LOG_DIR: Path = get_data_dir("logs")
 
 # Short ``name`` (from the URL) → log file name under _ACTION_LOG_DIR.
 _ACTION_LOG_FILES: dict[str, str] = {

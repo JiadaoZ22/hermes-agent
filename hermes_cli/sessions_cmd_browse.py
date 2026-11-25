@@ -1,5 +1,6 @@
 """Interactive picker for ``hermes sessions browse``: curses UI with live search filtering and ``d``
 delete-with-confirmation; numbered-list fallback when curses is unavailable (Windows, etc.)."""
+from hermes_constants import get_data_dir
 
 from typing import Optional
 
@@ -257,7 +258,7 @@ def _session_browse_picker(sessions: list, store=None) -> Optional[str]:
     def _delete_session(session_id: str) -> bool:
         try:
             from hermes_cli.sessions_cmd import get_hermes_home
-            sessions_dir = get_hermes_home() / "sessions"
+            sessions_dir = get_data_dir("sessions")
         except Exception:
             sessions_dir = None
         try:

@@ -40,6 +40,13 @@ def ledger_env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(skill_ledger, "get_hermes_home", lambda: home)
     monkeypatch.setattr(skill_usage, "get_hermes_home", lambda: home)
+    # The production skills path now resolves through get_data_dir (workspace-aware), not
+    # get_hermes_home; patch that seam too so the redirect still lands under tmp_path.
+    def _data_dir(name, *subparts):
+        base = skills_dir if name == "skills" else home / name
+        return base.joinpath(*subparts) if subparts else base
+    monkeypatch.setattr(skill_ledger, "get_data_dir", _data_dir)
+    monkeypatch.setattr(skill_usage, "get_data_dir", _data_dir)
     monkeypatch.setattr("tools.skills_tool.SKILLS_DIR", skills_dir)
     monkeypatch.setattr(skill_utils, "get_all_skills_dirs", lambda: [skills_dir])
     return {"home": home, "skills": skills_dir}

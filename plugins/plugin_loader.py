@@ -4,6 +4,7 @@ pre-registered so relative imports work, then extract the provider via ``registe
 or an ABC-subclass fallback."""
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import contextlib
 import importlib.machinery
@@ -82,7 +83,7 @@ def user_plugins_dir() -> Optional[Path]:
     """Return ``$HERMES_HOME/plugins/`` or None if unavailable."""
     try:
         from hermes_constants import get_hermes_home
-        d = get_hermes_home() / "plugins"
+        d = get_data_dir("plugins")
         return d if d.is_dir() else None
     except Exception:
         return None

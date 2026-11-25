@@ -3079,4 +3079,13 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
     "HERMES_EPHEMERAL_SYSTEM_PROMPT": _setting(
         "Ephemeral system prompt injected at API-call time (never persisted to sessions)",
         "Ephemeral system prompt", None),
+    "HERMES_WORKSPACE_ROOT": _setting(
+        "Absolute path to the agent working-data (workspace) root. Relocatable knowledge/output "
+        "directories (sessions, memories, skills, cron, logs, cache, plugins, kanban, platforms, "
+        "backups, images, telemetry, state, hooks, ...) resolve under this root instead of "
+        "HERMES_HOME, which keeps only control/secret state (.env, config.yaml, the coordination "
+        "SQLite DBs, sockets/locks, pairing). Lets an install place bulk agent data on a separate "
+        "or synced drive (e.g. a uid-0 NTFS mount that cannot host the whole home). Unset/blank = "
+        "legacy single-home layout. Set at build/setup time; takes effect on process start.",
+        "Agent workspace (working-data) root path", None),
 })

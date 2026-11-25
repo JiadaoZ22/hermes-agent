@@ -14,7 +14,7 @@ from time import monotonic_ns
 from typing import Any, Callable, Iterator
 
 from agent import relay_runtime
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+from hermes_constants import reset_hermes_home_override, set_hermes_home_override, get_data_dir
 from agent.portal_tags import get_conversation_context
 from hermes_cli.version_info import get_version_info
 
@@ -1410,7 +1410,7 @@ def _reconcile_send_consent_once() -> None:
         resolved = _resolved_send_config()
         # Probe WITHOUT constructing a store: the constructor creates the directory and
         # schema as a side effect, which would make the skip below dead code.
-        default_path = get_hermes_home() / "telemetry" / "shared_metrics" / "metrics.sqlite3"
+        default_path = get_data_dir("telemetry", "shared_metrics", "metrics.sqlite3")
         if not resolved.send and not default_path.exists():
             return
         _reconcile_store_consent(SharedMetricsStore(), resolved.send)

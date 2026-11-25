@@ -13,7 +13,7 @@ import shutil
 import sys
 
 from agent.i18n import t
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 from session_rules.session_ids import new_session_id
 from pathlib import Path
 from rich.console import Console
@@ -183,7 +183,7 @@ def _write_save(session_id, fmt, filename, render):
     """Write a ``/save`` export on this machine: ``filename`` as typed (relative to the cwd), else
     ``sessions/saved/hermes_conversation_<ts>.<fmt>`` under this CLI's home."""
     from cli import datetime
-    saved_dir = get_hermes_home() / "sessions" / "saved"
+    saved_dir = get_data_dir("sessions", "saved")
     try:
         saved_dir.mkdir(parents=True, exist_ok=True)
     except OSError as e:

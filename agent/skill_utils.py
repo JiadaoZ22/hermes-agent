@@ -12,6 +12,7 @@ from pathlib import Path, PurePath
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from hermes_constants import (
+    get_data_dir,
     get_config_path,
     get_skills_dir,
     get_subprocess_home,
@@ -646,7 +647,7 @@ def is_quarantined_project_skill(skill_md) -> bool:
     try:
         from tools.skills_guard import scan_skill_cached
         from hermes_constants import get_hermes_home
-        cache_dir = get_hermes_home() / "cache" / "project_skill_scans"
+        cache_dir = get_data_dir("cache", "project_skill_scans")
         result, _prov = scan_skill_cached(skill_dir, source=_PROJECT_SCAN_SOURCE, cache_dir=cache_dir)
         quarantined = result.verdict == "dangerous"
         if quarantined:

@@ -9,6 +9,7 @@ by (plugin dir, profile name, attribute) so they survive host restarts.
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import asyncio
 import hashlib
@@ -69,7 +70,7 @@ def _cached_extraction(plugin_dir: Path, module_name: str) -> dict[str, Any]:
     from hermes_constants import get_hermes_home
     # Keyed by the full path too: a user and a project plugin may share a directory name.
     path_key = hashlib.sha256(str(plugin_dir.resolve()).encode("utf-8")).hexdigest()[:12]
-    cache = get_hermes_home() / "cache" / "plugin_host" / "model-providers" / f"{plugin_dir.name}-{path_key}.json"
+    cache = get_data_dir("cache", "plugin_host", "model-providers", f"{plugin_dir.name}-{path_key}.json")
     fingerprint = _fingerprint(plugin_dir)
     try:
         cached = json.loads(cache.read_text(encoding="utf-8-sig"))

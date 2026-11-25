@@ -16,7 +16,7 @@ import time
 from typing import Optional
 from hermes_dir_acl import make_user_dir
 
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 
 logger = logging.getLogger("tools.process_registry")
 
@@ -26,7 +26,7 @@ _FINAL_DRAIN_MAX_BYTES = 1 << 20
 
 
 def output_dir() -> Path:
-    return get_hermes_home() / "logs" / "process-output"
+    return get_data_dir("logs", "process-output")
 
 
 def worker_output_log(session_id: str) -> Optional[Path]:

@@ -3,6 +3,7 @@
 Built on gateway startup, refreshed every 5 min, saved to ``<HERMES_HOME>/channel_directory.json``.
 send_message reads it to resolve friendly channel names to IDs.
 """
+from hermes_constants import get_data_dir
 
 import asyncio
 import contextlib
@@ -400,7 +401,7 @@ def _build_from_sessions_db(platform_name: str) -> list[dict[str, str]]:
 
 def _build_from_sessions_json(platform_name: str) -> list[dict[str, str]]:
     """Legacy fallback: pull channels/contacts from sessions.json origin data."""
-    sessions_path = get_hermes_home() / "sessions" / "sessions.json"
+    sessions_path = get_data_dir("sessions", "sessions.json")
     if not sessions_path.exists():
         return []
     def _origins() -> Iterable[tuple[dict[str, Any], Any]]:

@@ -12,6 +12,7 @@ so the update path imports this module and not all of ``worktree_ops``.
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import atexit
 import logging
@@ -274,7 +275,7 @@ def spawn_commit_graph_refresh(repo_root: Path) -> bool:
         return False
     code_root = Path(project_root_str())
     argv = [sys.executable, "-c", _CHILD, str(code_root), str(repo_root), str(git_dir),
-            str(get_hermes_home() / "logs" / "agent.log")]
+            str(get_data_dir("logs", "agent.log"))]
     kwargs: dict = dict(cwd=str(repo_root), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL, close_fds=True)
     try:

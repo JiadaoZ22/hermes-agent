@@ -9,6 +9,7 @@ while the agent runs in the TUI's own backend process.
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import atexit
 import logging
@@ -28,7 +29,7 @@ def resolve_profile_path(path: str | os.PathLike[str]) -> Path:
     if not target.is_absolute():
         from hermes_constants import get_hermes_home
 
-        target = get_hermes_home() / "logs" / "profiles" / target
+        target = get_data_dir("logs", "profiles") / target
     return target.resolve()
 
 

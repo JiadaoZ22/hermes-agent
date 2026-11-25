@@ -327,6 +327,89 @@ def get_default_hermes_root(*, home: str | Path | None = None) -> Path:
     return result
 
 
+# --- Workspace root: native, build/setup-time choice for agent working data ---
+#
+# HERMES_WORKSPACE_ROOT (or the storage.workspace_root config the launcher exports
+# into the environment) names a directory that holds the agent's relocatable
+# *knowledge/output* data, separate from the control home (HERMES_HOME), which keeps
+# secrets, the coordination SQLite DBs, sockets/locks and pairing. This is the native
+# replacement for the wrapper+symlink split layout: the same mount that cannot host a
+# whole HERMES_HOME (uid-0 NTFS, the home-ownership guard, no 0600) can still hold the
+# bulk data, while control state stays on a compliant filesystem.
+#
+# Only names in WORKSPACE_RELOCATABLE_DIRS relocate; everything else keeps resolving
+# under HERMES_HOME. With the env unset, get_data_dir() is exactly
+# get_hermes_home()/<name> — byte-identical to the legacy layout, so default installs
+# and the existing test suite behave unchanged.
+WORKSPACE_ROOT_ENV = "HERMES_WORKSPACE_ROOT"
+
+WORKSPACE_RELOCATABLE_DIRS: frozenset[str] = frozenset({
+    "sessions", "memories", "cron", "logs", "cache", "plugins", "skills",
+    "kanban", "platforms", "backups", "images", "image_cache", "audio_cache",
+    "telemetry", "pending_messages", "state", "hooks", "gateway",
+    "terminal-sessions", "source-checks", "plugin-update-checks", "installs",
+    "tools",
+})
+
+# Memoized resolved root: None means "not resolved yet"; a Path (possibly the home)
+# is the answer. Keyed off the env value so a reset re-reads it.
+_workspace_root_memo: tuple[str, Path | None] | None = None
+
+
+def reset_workspace_root_cache() -> None:
+    """Forget the resolved workspace root (tests / an in-process relocation)."""
+    global _workspace_root_memo
+    _workspace_root_memo = None
+
+
+def get_workspace_root() -> Path | None:
+    """Resolve the configured workspace root, or ``None`` when the feature is off.
+
+    Reads ``HERMES_WORKSPACE_ROOT`` from the environment (the only channel available
+    on the early boot path, before ``config.yaml`` is parsed). A blank/whitespace value
+    is treated as unset. ``$VAR``/``${VAR}`` and ``~`` are expanded.
+    """
+    global _workspace_root_memo
+    if _workspace_root_memo is not None:
+        return _workspace_root_memo[1]
+    raw = os.environ.get(WORKSPACE_ROOT_ENV, "")
+    resolved: Path | None = None
+    text = raw.strip()
+    if text:
+        resolved = _expand_hermes_home(text)
+    _workspace_root_memo = (raw, resolved)
+    return resolved
+
+
+def workspace_root_active() -> bool:
+    """True when a workspace root is configured and relocatable dirs resolve there."""
+    return get_workspace_root() is not None
+
+
+def get_data_dir(name: str, *subparts: str) -> Path:
+    """Resolve a relocatable home subdirectory, honoring the workspace root.
+
+    Resolution order:
+
+    1. A context-local home override (:func:`get_hermes_home_override`, used by multiplex /
+       routed profiles) always wins: that profile's data lives under *its own* home, never under
+       the launch profile's workspace root. Routing it through the shared root would merge every
+       routed profile's sessions/memories/cron into one place and break profile isolation.
+    2. Otherwise, *name* in :data:`WORKSPACE_RELOCATABLE_DIRS` resolves under
+       ``HERMES_WORKSPACE_ROOT`` when one is configured.
+    3. Unknown/control names, or no workspace root, resolve under :func:`get_hermes_home`.
+
+    Extra ``subparts`` are joined underneath, so ``get_data_dir("cache", "scratch")`` maps the
+    whole subtree.
+    """
+    if get_hermes_home_override() is not None or name not in WORKSPACE_RELOCATABLE_DIRS:
+        base = get_hermes_home() / name
+    else:
+        root = get_workspace_root()
+        base = (root / name) if root is not None else (get_hermes_home() / name)
+    return base.joinpath(*subparts) if subparts else base
+
+
 # Tombstone lives beside the profile dir (not inside) so a stale mkdir or rmtree cannot erase it.
 _DELETED_PROFILES_DIR = ".deleted"
 # Files marking a real Hermes home; arbitrary dirs with a ``profiles`` segment lack them.

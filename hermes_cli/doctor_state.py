@@ -2,6 +2,7 @@
 Split out of ``hermes_cli/doctor.py``, which re-exports every name so ``hermes_cli.doctor.<name>`` keeps resolving (and monkeypatching)."""
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import os
 import subprocess
@@ -542,7 +543,7 @@ def _check_update_provenance(should_fix: bool, f: Finding) -> None:
     from hermes_constants import get_hermes_home
 
     printers = {"warn": check_warn, "ok": check_ok, "info": lambda text, detail: check_info(f"{text} {detail}".rstrip())}
-    for kind, text, detail in _plugin_provenance_rows(get_hermes_home() / "plugins"):
+    for kind, text, detail in _plugin_provenance_rows(get_data_dir("plugins")):
         printers[kind](text, detail)
 
 

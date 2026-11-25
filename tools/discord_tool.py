@@ -5,6 +5,7 @@ The model-visible schema is filtered by two gates: privileged intents from GET /
 MESSAGE_CONTENT is missing) and the ``discord.server_actions`` config allowlist. Per-guild
 permissions are NOT pre-checked — a call-time 403 is mapped to guidance by :func:`_enrich_403`.
 """
+from hermes_constants import get_data_dir
 
 import functools
 import hashlib
@@ -126,7 +127,7 @@ _PERMISSIVE_CAPS = {"has_members_intent": True, "has_message_content": True, "de
 
 def _capability_disk_cache_path() -> Path:
     from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / "discord_capabilities.json"
+    return get_data_dir("cache", "discord_capabilities.json")
 
 
 def _token_cache_key(token: str) -> str:

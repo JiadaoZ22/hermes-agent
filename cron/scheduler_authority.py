@@ -1,4 +1,6 @@
 """Transport-only cron execution; output/delivery remain with the firing scheduler."""
+from hermes_constants import get_data_dir
+
 import asyncio
 import hashlib
 import json
@@ -12,7 +14,7 @@ class CronExecutionUnknown(RuntimeError):
 def journal_path(job_id, request_id):
     from hermes_constants import get_hermes_home
     key = hashlib.sha256(json.dumps([job_id, request_id]).encode()).hexdigest()
-    return get_hermes_home() / 'cron' / 'admissions' / (key + '.json')
+    return get_data_dir('cron', 'admissions') / (key + '.json')
 
 
 def _pause_identity(paused):
@@ -64,7 +66,7 @@ def run_canonical_job(job, *, extra_prompt=None, cancel_event=None, execution_id
         request_id = job['execution_id'] = uuid.uuid4().hex
     params = {'job_id': job['id'], 'request_id': request_id,
               'extra_prompt': extra_prompt}
-    root = get_hermes_home() / 'cron' / 'admissions'
+    root = get_data_dir('cron', 'admissions')
     journal = journal_path(params['job_id'], params['request_id'])
     record = {'params': params, 'receipt': None}
     if journal.exists():
@@ -169,7 +171,7 @@ def reconcile_pending(*, allow_connect=True):
     from utils import atomic_json_write
     import logging
 
-    root = get_hermes_home() / 'cron' / 'admissions'
+    root = get_data_dir('cron', 'admissions')
     for journal in sorted(root.glob('*.json')):
         try:
             record = json.loads(journal.read_text(encoding='utf-8-sig'))

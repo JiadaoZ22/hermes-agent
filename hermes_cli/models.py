@@ -7,6 +7,7 @@ Origin module; cohesive clusters live in siblings and are re-imported here so
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import contextvars
 import copy
@@ -155,7 +156,7 @@ def _openrouter_catalog_disk_ttl() -> float:
 def _openrouter_catalog_disk_path() -> Path:
     from hermes_constants import get_hermes_home
 
-    return get_hermes_home() / "cache" / "openrouter_curated_catalog.json"
+    return get_data_dir("cache", "openrouter_curated_catalog.json")
 
 
 def _read_openrouter_catalog_disk(*, allow_stale: bool = False) -> list[tuple[str, str]] | None:
@@ -356,7 +357,7 @@ _nous_recommended_cache: dict[tuple[str, str], tuple[dict[str, Any], float]] = {
 
 def _nous_recommended_disk_path() -> Path:
     from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / "nous_recommended_cache.json"
+    return get_data_dir("cache", "nous_recommended_cache.json")
 
 
 def _read_nous_recommended_disk(base: str) -> tuple[dict[str, Any], float] | None:

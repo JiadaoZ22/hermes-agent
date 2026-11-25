@@ -6,6 +6,7 @@ per function, so test patches on ``hermes_cli.update_cmd`` and the origin module
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import logging
 import subprocess
@@ -80,7 +81,7 @@ def _refuses(git_cmd: list[str], root: Path, target: str, repository: str) -> bo
             return -1
 
     def remote(sha: str):
-        return _github_predates_runtime(repository, sha, get_hermes_home() / "source-checks" / "release-runtime.json")
+        return _github_predates_runtime(repository, sha, get_data_dir("source-checks", "release-runtime.json"))
     return would_refuse(root, target, git=git, remote=remote)
 
 

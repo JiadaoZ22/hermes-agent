@@ -21,7 +21,7 @@ from hermes_cli.runtime_provider import resolve_requested_provider
 from hermes_cli.vercel_auth import describe_vercel_auth
 from hermes_cli.status_auth import (  # renderers wired into _SECTIONS below
     _render_api_keys, _render_apikey_providers, _render_auth_providers, _render_nous_gateway)
-from hermes_constants import OPENROUTER_MODELS_URL
+from hermes_constants import OPENROUTER_MODELS_URL, get_data_dir
 
 
 def check_mark(ok: bool) -> str:
@@ -252,7 +252,7 @@ def _load_json(path: Path, encoding: str = "utf-8"):
 
 def _cron_summary() -> str:
     """``N active, M total`` jobs line, shared by the full and short status renderers."""
-    jobs_file = get_hermes_home() / "cron" / "jobs.json"
+    jobs_file = get_data_dir("cron", "jobs.json")
     if not jobs_file.exists():
         return "0"
     try:
@@ -286,7 +286,7 @@ def _render_sessions(ctx):
         if freshest > 0:
             from hermes_cli.timefmt import relative_time
             print(f"  Last activity:{relative_time(freshest):>13}")
-    elif not (sessions_file := get_hermes_home() / "sessions" / "sessions.json").exists():
+    elif not (sessions_file := get_data_dir("sessions", "sessions.json")).exists():
         _kv("Active:", 0)
     else:
         try:

@@ -26,7 +26,7 @@ from hermes_cli.git_commit_graph import (
     refresh_commit_graph,
     run_bounded_git,
 )
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 from utils import atomic_json_write
 
 logger = logging.getLogger("cli")
@@ -607,7 +607,7 @@ _WORKTREE_MERGE_CACHE_MAX = 1000
 
 def _worktree_merge_cache_path() -> Path:
     """Path of the patch-equivalence verdict cache (profile-aware)."""
-    return get_hermes_home() / "cache" / "worktree_merge_verdicts.json"
+    return get_data_dir("cache", "worktree_merge_verdicts.json")
 
 
 def _load_worktree_merge_cache() -> dict[str, bool]:

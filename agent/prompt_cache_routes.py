@@ -31,6 +31,7 @@ Facts expire 7 days after their last update and are learned again. One small JSO
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import logging
 import math
@@ -58,7 +59,7 @@ _lock = threading.Lock()
 def _path() -> Path:
     from hermes_constants import get_hermes_home
 
-    return get_hermes_home() / "cache" / "prompt_cache_routes.json"
+    return get_data_dir("cache", "prompt_cache_routes.json")
 
 
 def route_key(provider: str, base_url: str, model: str, explicit: bool) -> str:

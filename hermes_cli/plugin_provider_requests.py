@@ -14,6 +14,7 @@ can still read any file the user can.
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import json as _json
 import sys
@@ -77,7 +78,7 @@ def _plugin_roots() -> set[Path]:
     from hermes_cli.plugins import get_bundled_plugins_dir
     from hermes_constants import get_default_hermes_root, get_hermes_home, get_process_hermes_home
 
-    bases = (get_hermes_home() / "plugins", get_process_hermes_home() / "plugins",
+    bases = (get_data_dir("plugins"), get_process_hermes_home() / "plugins",
              get_default_hermes_root() / "plugins", get_bundled_plugins_dir())
     return {r for base in bases for r in (base.absolute(), base.resolve())}
 

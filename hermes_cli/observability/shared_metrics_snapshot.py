@@ -14,7 +14,7 @@ from itertools import islice
 from pathlib import Path
 from typing import Any
 
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_data_dir
 
 from . import shared_metrics_contract as contract
 
@@ -41,7 +41,7 @@ def _plugin_count(config: dict[str, Any]) -> int:
 def _cron_job_count() -> int:
     try:
         # utf-8-sig: same dialect as cron/jobs.load_jobs (Windows editors may leave a BOM).
-        with open(get_hermes_home() / "cron" / "jobs.json", encoding="utf-8-sig") as handle:
+        with open(get_data_dir("cron", "jobs.json"), encoding="utf-8-sig") as handle:
             jobs = json.load(handle).get("jobs", [])
     except (OSError, ValueError, AttributeError):
         return 0
@@ -51,7 +51,7 @@ def _cron_job_count() -> int:
 def _skill_count() -> int:
     from agent.skill_utils import iter_skill_index_files
 
-    skills_dir = get_hermes_home() / "skills"
+    skills_dir = get_data_dir("skills")
     if not skills_dir.is_dir():
         return 0
     return sum(1 for _ in islice(iter_skill_index_files(skills_dir, "SKILL.md"), _COUNT_CAP))

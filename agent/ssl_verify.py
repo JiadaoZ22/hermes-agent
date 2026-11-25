@@ -20,6 +20,7 @@ statements about one endpoint, not an ambient guess about the machine.
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import contextlib
 import logging
@@ -348,7 +349,7 @@ def _platform_store_bundle() -> Optional[str]:
     from hermes_constants import get_hermes_home
     from utils import atomic_write_text
 
-    path = get_hermes_home() / "cache" / "platform-ca-bundle.pem"
+    path = get_data_dir("cache", "platform-ca-bundle.pem")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(path, "".join(ssl.DER_cert_to_PEM_cert(der) for der in certs))

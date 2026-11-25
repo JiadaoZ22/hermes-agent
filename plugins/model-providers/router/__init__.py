@@ -7,6 +7,7 @@ published vocabulary and on any reasoning field for non-reasoning models, so the
 from ``GET /v1/models`` is cached (memory + disk mirror, background warmer; never HTTP on the
 request hot path) and fed to the codex transport's clamp via ``supported_reasoning_efforts``.
 """
+from hermes_constants import get_data_dir
 
 import contextvars
 import json
@@ -139,7 +140,7 @@ def _parse_efforts(items: Any) -> Optional[dict[str, list[str]]]:
 def _disk_path() -> Optional[Path]:
     try:
         from hermes_constants import get_hermes_home
-        return get_hermes_home() / "cache" / "router_catalog.json"
+        return get_data_dir("cache", "router_catalog.json")
     except Exception:
         return None
 

@@ -17,7 +17,7 @@ import time
 from collections.abc import Mapping
 from pathlib import Path
 
-from hermes_constants import get_process_hermes_home
+from hermes_constants import get_process_hermes_home, get_data_dir
 from tools.environments.base import BaseEnvironment, _SHELL_ENV_NAME_RE
 from tools.environments.base_output import _pipe_stdin
 from hermes_cli._subprocess_compat import windows_hide_flags
@@ -61,7 +61,7 @@ def _default_terminal_temp_dir() -> Path | None:
     """Return HERMES_HOME/cache/terminal, or None if unresolvable."""
     try:
         from hermes_constants import get_hermes_home
-        return get_hermes_home() / "cache" / "terminal"
+        return get_data_dir("cache", "terminal")
     except Exception:
         return None
 

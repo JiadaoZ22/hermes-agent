@@ -6,6 +6,7 @@ Sibling of :mod:`hermes_cli.plugins_cmd` (the facade is imported late, never at 
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import logging
 import threading
@@ -41,7 +42,7 @@ def plugin_update_lock(target: Path) -> Iterator[None]:
     from hermes_cli.auth import _file_lock
     from hermes_constants import get_hermes_home
 
-    lock = get_hermes_home() / "cache" / "plugin-update-locks" / f"{target.name}.lock"
+    lock = get_data_dir("cache", "plugin-update-locks", f"{target.name}.lock")
     stack = ExitStack()
     try:
         stack.enter_context(_file_lock(lock, _holder(str(lock)), _LOCK_WAIT_SECONDS, "plugin update busy"))

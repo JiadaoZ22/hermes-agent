@@ -1,6 +1,7 @@
 """MCP server config loading and stdio launch environment: ${VAR}/Cursor-style
 interpolation, hidden-whitespace and suspicious-entry filtering, the filtered
 subprocess env, command resolution, the cached-npx binary shortcut and the shared stderr log."""
+from hermes_constants import get_data_dir
 
 import codecs
 import hashlib
@@ -33,7 +34,7 @@ def _get_mcp_stderr_log() -> Any:
         fh = _mcp_stderr_log_fh.get(home_key)
         if fh is None or fh.closed:
             try:
-                log_dir = get_hermes_home() / "logs"
+                log_dir = get_data_dir("logs")
                 mkdir_under_hermes_home(log_dir)
                 # Line-buffered so output lands promptly; errors="replace" tolerates garbled binary.
                 fh = open(log_dir / "mcp-stderr.log", "a", encoding="utf-8", errors="replace", buffering=1)

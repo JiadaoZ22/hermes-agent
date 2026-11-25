@@ -19,6 +19,7 @@ the stage that failed (``deps``, ``build``, ``restart``, ``verify``) still reads
 """
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import builtins
 import json
@@ -339,7 +340,7 @@ def _claim_update_id(update_id: Any) -> tuple[bool, Path | None]:
 
     if not isinstance(update_id, str) or not _UPDATE_ID.fullmatch(update_id):
         return True, None  # nothing stable to dedupe on
-    directory = get_hermes_home() / "telemetry" / "shared_metrics" / RECORDED_DIRNAME
+    directory = get_data_dir("telemetry", "shared_metrics") / RECORDED_DIRNAME
     directory.mkdir(parents=True, exist_ok=True)
     latch = directory / update_id
     try:

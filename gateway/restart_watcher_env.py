@@ -3,6 +3,7 @@
 The helper runs ``<python> -m hermes_cli.main gateway restart`` after the gateway exits, so it
 must import the same Hermes the gateway runs, and its failure must leave a trace somewhere.
 """
+from hermes_constants import get_data_dir
 
 import os
 import shlex
@@ -40,7 +41,7 @@ def _detached_restart_log_path() -> Optional[Path]:
     """``<HERMES_HOME>/logs/detached-restart.log``, or None when the logs dir cannot be made."""
     from hermes_constants import get_hermes_home
 
-    log_path = get_hermes_home() / "logs" / "detached-restart.log"
+    log_path = get_data_dir("logs", "detached-restart.log")
     try:
         log_path.parent.mkdir(parents=True, exist_ok=True)
     except OSError:

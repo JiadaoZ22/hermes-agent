@@ -3,6 +3,7 @@ following, FTS corruption recovery, rewrite/rewind/load. Mixin split out of ``ga
 bound onto ``SessionStore`` via the MRO."""
 
 from __future__ import annotations
+from hermes_constants import get_data_dir
 
 import contextlib
 import json
@@ -220,7 +221,7 @@ class SessionTranscriptMixin:
         try:
             from hermes_constants import get_hermes_home
             from session_rescue import divert_session_transcript_jsonl
-            divert_session_transcript_jsonl(session_id, remaining, sessions_dir=get_hermes_home() / "sessions")
+            divert_session_transcript_jsonl(session_id, remaining, sessions_dir=get_data_dir("sessions"))
         except Exception:
             logger.warning(
                 "JSONL divert failed for replaced state.db transcript on %s", session_id,
