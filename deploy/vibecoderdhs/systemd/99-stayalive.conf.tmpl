@@ -1,0 +1,29 @@
+# Stay-alive hardening for the @@AGENT_NAME@@ isolated gateway.
+# Drop-in override: <unit>.d/99-stayalive.conf — the base unit stays untouched.
+# Goal: survive crashes, SIGKILL/OOM, clean exits, reboot and logout without ever
+# being parked permanently by the crash-loop (start-limit) guard.
+
+[Unit]
+# Disable the burst limiter so a crash loop cannot put the unit into a permanent
+# "start-limit-hit" failed state. With Restart=always, systemd keeps relaunching
+# indefinitely (RestartSec paces the retries).
+StartLimitIntervalSec=0
+
+[Service]
+# Restart no matter how the process ends — non-zero exit, clean exit (rc=0),
+# abnormal termination, or a signal including SIGKILL. An explicit
+# `systemctl --user stop` is the only thing that stays stopped (by design).
+Restart=always
+RestartSec=5
+# Give a slow Feishu websocket drain time to finish instead of being SIGKILLed
+# at the base unit's 30 s mark (observed drain ~70 s).
+TimeoutStopSec=90
+TimeoutStartSec=180
+#
+# OOM note: OOMScoreAdjust is intentionally NOT set. Lowering oom_score_adj below
+# 0 needs CAP_SYS_RESOURCE, which an unprivileged `systemctl --user` manager lacks
+# (the write fails EACCES and systemd silently keeps the default 0). Actual OOM
+# defense here is Restart=always: even if the kernel OOM-killer SIGKILLs the
+# gateway, systemd re-spawns it in ~5 s. A root-level change (system service with
+# OOMScoreAdjust=-800, or a cgroup MemoryHigh limit) would be required to make the
+# process itself less killable — out of scope for a user unit.

@@ -1,0 +1,23 @@
+[Unit]
+Description=@@AGENT_NAME@@ isolated Hermes Agent gateway
+Documentation=file://@@AGENT_HOME@@/workspace-@@AGENT_NAME@@.env
+# Isolated from any other/live Hermes profile: HERMES_HOME points at the ext4
+# control home; all knowledge/output dirs symlink into the data workspace.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The launcher wrapper sources workspace-@@AGENT_NAME@@.env and pins HERMES_HOME / venv.
+ExecStart=/usr/bin/bash -c 'exec @@HOME@@/.local/bin/@@AGENT_NAME@@ gateway run >>"@@AGENT_HOME@@/logs/gateway.log" 2>&1'
+# Keep a domestic Feishu websocket endpoint off any ambient corporate proxy.
+Environment=NO_PROXY=*
+Environment=no_proxy=*
+Environment=HERMES_DISABLE_UPDATE_CHECK=1
+Restart=on-failure
+RestartSec=5
+# Normal unprivileged user service (no privilege escalation).
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

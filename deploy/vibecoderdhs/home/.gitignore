@@ -1,0 +1,14 @@
+# Defensive: never track live secrets or runtime state even if copied into this template dir.
+.env
+.env.*
+!.env.example
+vault/
+vault.key
+*.db
+*.db-*
+*.sock
+*.lock
+state/
+runtime/
+pairing/
+pending/

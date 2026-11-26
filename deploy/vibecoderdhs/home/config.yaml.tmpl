@@ -1,0 +1,262 @@
+# ============================================================================
+# @@AGENT_NAME@@ isolated gateway — config.yaml template
+# ============================================================================
+# Rendered by install.sh into @@AGENT_HOME@@/config.yaml.
+# Secrets stay in the separate, git-ignored .env and are referenced as ${VAR}.
+# @@...@@ placeholders are machine paths substituted at install time; everything
+# else is portable policy/model configuration.
+#
+# Approval fence policy encoded here (smart default + manual hard core):
+#   * approvals.mode=smart and a 900 s (15 min) human window.
+#   * The guardian mini-model (auxiliary.approval = doubao-seed-2.0-mini) may
+#     auto-approve routine work so long runs don't block on tickets.
+#   * Privilege escalation, deletion, host/agent shutdown and network
+#     disconnection always reach a human — that hard core lives in code
+#     (tools/approval_detection.py SMART_MANUAL_ONLY_*), not only in this file.
+# ============================================================================
+
+model:
+  default: ark-code-latest
+  provider: volcengine
+  base_url: https://ark.cn-beijing.volces.com/api/plan/v3
+  api_key: ${VOLCENGINE_API_KEY}
+  context_length: 387072
+  max_tokens: 131072
+fallback_providers: []
+providers:
+  volcengine:
+    name: volcengine
+    base_url: https://ark.cn-beijing.volces.com/api/plan/v3
+    key_env: VOLCENGINE_API_KEY
+    default_model: ark-code-latest
+    stale_timeout_seconds: 300
+  custom:
+    name: custom
+    base_url: https://ark.cn-beijing.volces.com/api/plan/v3
+    key_env: VOLCENGINE_API_KEY
+    default_model: ark-code-latest
+    stale_timeout_seconds: 300
+model_aliases:
+  ark:                 {provider: volcengine, model: ark-code-latest}
+  ark-code:            {provider: volcengine, model: ark-code-latest}
+  doubao-seed-evolving: {provider: volcengine, model: doubao-seed-evolving}
+  doubao-seed:         {provider: volcengine, model: doubao-seed-2.1-lite}
+  doubao-seed-lite:    {provider: volcengine, model: doubao-seed-2.1-lite}
+  doubao-seed-mini:    {provider: volcengine, model: doubao-seed-2.0-mini}
+
+database:
+  journal_mode: wal
+runtime:
+  nofile_soft_limit: 4096
+agent:
+  max_turns: 500
+  verbose: false
+  reasoning_effort: high
+  personalities: {}
+terminal:
+  backend: local
+  cwd: .
+  timeout: 180
+  home_mode: auto
+  container_cpu: 1
+  container_memory: 5120
+  container_disk: 51200
+  container_persistent: true
+  docker_mount_cwd_to_workspace: false
+  lifetime_seconds: 300
+browser:
+  inactivity_timeout: 120
+tool_loop_guardrails:
+  warnings_enabled: true
+  hard_stop_enabled: false
+  warn_after:  {exact_failure: 2, same_tool_failure: 3, idempotent_no_progress: 2}
+  hard_stop_after: {exact_failure: 5, same_tool_failure: 8, idempotent_no_progress: 5}
+
+# --- Context compression / compaction model: doubao-seed-2.1-lite -------------
+compression:
+  enabled: true
+  progress_notices: false
+  threshold: 0.75
+  target_ratio: 0.2
+  tail_mode: lean
+  protect_last_n: 20
+  min_tail_user_messages: 1
+  max_attempts: 3
+  proactive_prune_tokens: 0
+  proactive_prune_min_result_chars: 8000
+  proactive_prune_min_reclaim_tokens: 4096
+  protect_first_n: 3
+  codex_gpt55_autoraise: true
+  codex_app_server_auto: native
+  codex_responses_native: false
+  codex_responses_compact_threshold: 200000
+  idle_compact_after_seconds: 0
+  wait_for_cooldown: true
+  cooldown_wait_max_seconds: 600
+prompt_caching:
+  cache_ttl: 5m
+
+# --- Auxiliary models ---------------------------------------------------------
+# approval uses the MINI model (the smart-fence guardian); every other side task
+# uses the LITE model. All read the key from the environment, never inline.
+# Block style (not flow {}) so the ${ENV} key reference parses on every PyYAML.
+auxiliary:
+  compression: &aux_lite
+    provider: custom
+    model: doubao-seed-2.1-lite
+    base_url: https://ark.cn-beijing.volces.com/api/plan/v3
+    api_key: ${VOLCENGINE_API_KEY}
+  title_generation: *aux_lite
+  vision: *aux_lite
+  approval:
+    provider: custom
+    model: doubao-seed-2.0-mini
+    base_url: https://ark.cn-beijing.volces.com/api/plan/v3
+    api_key: ${VOLCENGINE_API_KEY}
+  review: *aux_lite
+  skills_hub: *aux_lite
+  mcp: *aux_lite
+  triage_specifier: *aux_lite
+  kanban_decomposer: *aux_lite
+  profile_describer: *aux_lite
+  goal_judge: *aux_lite
+  curator: *aux_lite
+  monitor: *aux_lite
+  background_review: *aux_lite
+  tts_audio_tags: *aux_lite
+  memory_query_rewrite: *aux_lite
+  moa_reference: *aux_lite
+  moa_aggregator: *aux_lite
+
+# --- MCP servers (optional; paths are install-substituted) --------------------
+mcp_servers:
+  # kilo-bridge exposes a local Kilo Code CLI over MCP.
+  kilo-bridge:
+    command: @@AGENT_HOME@@/mcp/kilo-bridge/.venv/bin/python
+    args: [@@AGENT_HOME@@/mcp/kilo-bridge/server.py]
+    env:
+      KILO_BRIDGE_ALLOWED_ROOTS: @@WORKSPACE_ROOT@@:/tmp/@@AGENT_NAME@@-kilo
+    timeout: 950
+    enabled: false   # enable after provisioning the bridge venv
+  datapro:
+    url: https://datapro.hqd.cn-beijing.volces.com/mcp
+    headers:
+      X-Agent-Plan-Key: ${VOLCENGINE_API_KEY}
+    timeout: 60
+    enabled: false   # opt-in: confirm the host can reach the datapro endpoint
+  doubao-search:
+    command: @@AGENT_HOME@@/mcp/doubao-search/.venv/bin/mcp-server-askecho-search-infinity
+    args: []
+    env:
+      ASK_ECHO_SEARCH_INFINITY_API_KEY: ${VOLCENGINE_API_KEY}
+    timeout: 120
+    enabled: false   # enable after provisioning the search server venv
+  chrome_devtools:
+    command: @@NPM_GLOBAL@@/chrome-devtools-mcp
+    args: [--browserUrl, http://127.0.0.1:9222]
+    enabled: false   # opt-in: needs Chrome/Chromium listening with --remote-debugging-port=9222
+
+display:
+  compact: false
+  busy_input_mode: steer
+  tool_preview_length: 240
+  bell_on_complete: false
+  show_reasoning: false
+  background_process_notifications: concise
+  streaming: true
+  skin: default
+  interim_assistant_messages: true
+  tool_progress: all
+  cleanup_progress: false
+  long_running_notifications: true
+  busy_ack_detail: true
+  platforms:
+    feishu:
+      streaming: true
+      tool_progress: new
+      interim_assistant_messages: true
+stt:
+  enabled: true
+  language: en
+  local:  {model: base}
+  openai: {model: whisper-1, language: ''}
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+  memory_char_limit: 2200
+  user_char_limit: 1375
+  nudge_interval: 10
+delegation:
+  max_iterations: 250
+  provider: custom
+  model: ark-code-latest
+  base_url: https://ark.cn-beijing.volces.com/api/plan/v3
+  api_key: ${VOLCENGINE_API_KEY}
+  worktree_isolation: true
+skills:
+  creation_nudge_interval: 15
+  external_dirs:
+    # Extra skill search root inside the workspace (created + symlinked by install.sh).
+    # Add further machine-specific roots (e.g. a shared live-profile skills tree) here.
+    - @@WORKSPACE_ROOT@@/@@AGENT_NAME@@-skills-prod-unique
+kanban:
+  review_dispatch: true
+code_execution:
+  timeout: 300
+  max_tool_calls: 50
+streaming:
+  enabled: true
+  transport: auto
+telemetry:
+  shared_metrics: {enabled: false, send: false, offer_version: 2}
+updates:
+  pre_update_backup: false
+  backup_keep: 5
+  non_interactive_local_changes: stash
+session_reset:
+  mode: none
+  idle_minutes: 1440
+  at_hour: 4
+group_sessions_per_user: true
+platform_toolsets:
+  cli:        [hermes-cli]
+  feishu:     [hermes-feishu, computer_use]
+  telegram:   [hermes-telegram]
+  discord:    [hermes-discord]
+  whatsapp:   [hermes-whatsapp]
+  slack:      [hermes-slack]
+  signal:     [hermes-signal]
+  homeassistant: [hermes-homeassistant]
+  qqbot:      [hermes-qqbot]
+  yuanbao:    [hermes-yuanbao]
+
+# --- Plugins ------------------------------------------------------------------
+# The approval core already blocks the hard categories; the deletion-fence plugin
+# adds per-file provenance ("not created this turn") escalation and is ENABLED in
+# the reference deployment. The plugin ships in this repo's plugins/ tree.
+plugins:
+  enabled:
+    - deletion-fence
+
+platforms:
+  feishu:
+    enabled: true
+    # No home_channel: an interactive-only bot serving DMs/threads. Set a channel
+    # id in .env (FEISHU_HOME_CHANNEL*) if proactive/cron delivery is needed.
+onboarding:
+  seen:
+    busy_input_prompt: true
+    openclaw_residue_cleanup: true
+monitoring:
+  session_heartbeat:
+    enabled: true
+    interval_minutes: 30
+command_allowlist: []
+gateway:
+  multiplex_profiles: true
+
+# --- Approvals: smart default, 15-minute window -------------------------------
+approvals:
+  mode: smart
+  deny: []
+  timeout: 900

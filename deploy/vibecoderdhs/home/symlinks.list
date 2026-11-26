@@ -1,0 +1,27 @@
+# Home subdirectory names that are symlinked into $JD_WORKSPACE_ROOT/vibecoderdhs-<name>.
+# One entry per line; consumed by install.sh and documentation. The ext4 control home
+# keeps only small/secret/locking state (.env, config.yaml, state.db, sockets, vault,
+# pairing); every knowledge/output/cache tree below is redirected to the workspace volume.
+audio_cache
+backups
+cache
+cron
+gateway
+hooks
+image_cache
+images
+installs
+kanban
+logs
+memories
+pending_messages
+platforms
+plugins
+plugin-update-checks
+sessions
+skills
+source-checks
+state
+telemetry
+terminal-sessions
+tools

@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# @@AGENT_NAME@@ — isolated Hermes Agent evaluation build launcher.
+#
+# This is a TEMPLATE rendered by deploy/@@AGENT_NAME@@/install.sh (the @@TOKEN@@
+# placeholders are substituted at install time). The installed copy lives at
+#   @@HOME@@/.local/bin/@@AGENT_NAME@@
+#
+# It is fully separate from any other/live `hermes` install: it pins HERMES_HOME
+# to an isolated ext4 directory, uses this checkout's own .venv, and never starts
+# a gateway on its own (run `@@AGENT_NAME@@ gateway run` via the user service).
+#
+# Rendered values:
+#   REPO_DIR      = @@REPO_DIR@@
+#   AGENT_HOME    = @@AGENT_HOME@@   (ext4 control/secret home; NOT the NTFS workspace)
+set -euo pipefail
+
+REPO="@@REPO_DIR@@"
+VENV_PY="@@VENV_PY@@"
+# HERMES_HOME must sit on a real Linux (ext4) filesystem: a FUSE/NTFS mount forced
+# to uid 0 trips Hermes's home-ownership guard and cannot honor 0600 permissions.
+ISOLATED_HOME="@@AGENT_HOME@@"
+
+mkdir -p "$ISOLATED_HOME"
+
+# ---------------------------------------------------------------------------
+# Workspace-path configuration (single source of truth).
+#
+# The ext4 ISOLATED_HOME only keeps control/secret state (.env, config, SQLite DBs,
+# socket/locks, pairing). All agent knowledge/output/cache dirs are symlinked from
+# this home into the workspace chosen in:
+#   $ISOLATED_HOME/workspace-@@AGENT_NAME@@.env
+# Relocate the whole agent workspace by editing JD_WORKSPACE_ROOT there and
+# re-running the relocation step. Nothing else hard-codes the data path.
+WORKSPACE_ENV="$ISOLATED_HOME/workspace-@@AGENT_NAME@@.env"
+if [ -f "$WORKSPACE_ENV" ]; then
+  # shellcheck disable=SC1090
+  source "$WORKSPACE_ENV"
+fi
+# Defensive defaults if the env file is absent (first run).
+JD_WORKSPACE_ROOT="${JD_WORKSPACE_ROOT:-@@WORKSPACE_ROOT@@}"
+mkdir -p "$ISOLATED_HOME/cache/scratch" 2>/dev/null || true
+# Kanban honors real env overrides; keep them explicit so the workspace root is
+# the single knob (the home/kanban symlink already points at the same dir).
+export HERMES_KANBAN_HOME="${HERMES_KANBAN_HOME:-$JD_WORKSPACE_ROOT/@@AGENT_NAME@@-kanban}"
+export HERMES_KANBAN_WORKSPACES_ROOT="${HERMES_KANBAN_WORKSPACES_ROOT:-$HERMES_KANBAN_HOME/workspaces}"
+export HERMES_KANBAN_ATTACHMENTS_ROOT="${HERMES_KANBAN_ATTACHMENTS_ROOT:-$HERMES_KANBAN_HOME/attachments}"
+export VIBECODERDHS_AGENT_CWD="${VIBECODERDHS_AGENT_CWD:-$JD_WORKSPACE_ROOT/agents}"
+mkdir -p "$HERMES_KANBAN_HOME" "$VIBECODERDHS_AGENT_CWD" 2>/dev/null || true
+
+# Hard isolation: never inherit an ambient HERMES_HOME/HERMES_PROFILE.
+export HERMES_HOME="$ISOLATED_HOME"
+unset HERMES_PROFILE 2>/dev/null || true
+# Keep this build off any ambient gateway socket / RPC bus.
+unset HERMES_RPC_SOCKET 2>/dev/null || true
+# Quiet the non-fatal upstream release-check network call on restricted networks.
+export HERMES_DISABLE_UPDATE_CHECK="${HERMES_DISABLE_UPDATE_CHECK:-1}"
+
+# Block startup until the wall clock is trustworthy. On a dual-boot box the RTC can
+# hold a timezone-sized skew; when NTP steps the clock BACKWARD after boot, absolute
+# threading.Event deadlines park the cron/housekeeping threads for hours. Run as a
+# SUBPROCESS (the guard uses bare `exit`, so sourcing it would kill this wrapper);
+# it always returns 0 (delay-only). Bypass with HERMES_CLOCK_SKIP=1.
+if [ "${HERMES_CLOCK_GUARD:-1}" = "1" ]; then
+  sh "$REPO/scripts/wait-clock-settled.sh" || true
+fi
+
+exec "$VENV_PY" -I "$REPO/hermes" "$@"
