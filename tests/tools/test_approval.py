@@ -1390,14 +1390,10 @@ class TestDetectSudoStdin:
 
 
     def test_interactive_or_unrelated_sudo_safe(self):
+        # HDS fence (2026-11-26): commands that merely MENTION sudo without invoking it stay quiet.
+        # Real sudo/doas invocations moved to test_privilege_escalation_always_manual_only below —
+        # in an agent (no TTY) a succeeding sudo is a genuine escalation, so none of these stay safe.
         for cmd in (
-            "sudo whoami",
-            "sudo -i",
-            "sudo -u root -i",
-            # `--set-home` / `--shell` share no prefix with `--stdin` beyond
-            # "--s", so the broadened `--st[a-z]*` pattern must not catch them.
-            "sudo --set-home id",
-            "sudo --shell id",
             "man sudo",
             "which sudo",
             "echo SUDO_USER=$SUDO_USER",
@@ -1406,9 +1402,36 @@ class TestDetectSudoStdin:
             # `\bsudo\b` requires a word boundary; `pseudosudo` has none.
             "pseudosudo -S id",
             "make 2>&1 | tee build.log",
+            # Lookup/inspection forms run no privileged command.
+            "sudo -l",
+            "sudo --list",
+            "which sudo",
         ):
             is_dangerous, _, _ = detect_dangerous_command(cmd)
             assert is_dangerous is False, cmd
+
+    def test_privilege_escalation_always_manual_only(self):
+        # Every real sudo/doas invocation is detected and, in smart mode, routed straight to a human
+        # (the guardian mini-model can never consent to privilege escalation).
+        from tools.approval_detection import is_smart_manual_only, PRIVILEGE_ESCALATION_DESCRIPTION
+        escalation_cmds = (
+            "sudo whoami",
+            "sudo -i",
+            "sudo -u root -i",
+            # `--set-home` / `--shell` still run a privileged shell/command.
+            "sudo --set-home id",
+            "sudo --shell id",
+            "sudo apt update",
+            "doas pkg_add curl",
+            "sudo -S whoami",
+        )
+        for cmd in escalation_cmds:
+            is_dangerous, key, desc = detect_dangerous_command(cmd)
+            assert is_dangerous is True, cmd
+            assert is_smart_manual_only(desc) is True, (cmd, desc)
+        # The generic class carries its dedicated, human-only description.
+        is_dangerous, _, desc = detect_dangerous_command("sudo apt update")
+        assert desc == PRIVILEGE_ESCALATION_DESCRIPTION
 
 
 class TestMacOSPrivateSystemPaths:

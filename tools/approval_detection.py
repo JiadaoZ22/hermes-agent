@@ -492,6 +492,11 @@ _PS_EXE_AT_COMMAND_POSITION = (
 # An argument may open with a quote the shell strips (`"-f"`, `'+main'`, `"--force"`).
 _GIT_PUSH_ARG_START = r'''\s["']?'''
 _DEV_TCP_REDIRECT_DESCRIPTION = "reverse shell via /dev/tcp or /dev/udp redirect"
+# Smart-mode manual-only classes: privilege escalation and any operation that can sever the local
+# agent's network link to its remote control plane. Both always reach a human (see the category
+# frozensets feeding SMART_MANUAL_ONLY_DESCRIPTIONS below).
+PRIVILEGE_ESCALATION_DESCRIPTION = "privilege escalation (sudo/doas)"
+NETWORK_DISCONNECT_DESCRIPTION = "disable or disconnect network connectivity"
 # PowerShell verbs/aliases that write a registry key when given a provider path.
 _REG_WRITE_VERB = r'(?:sp|si|ni|set-item|new-item|md|mkdir)'
 
@@ -848,6 +853,25 @@ DANGEROUS_PATTERNS = [
     (r'\bsudo\b[^;|&\n]*?\s+(?:-s\b|--st[a-z]*\b|-a\b|--a[a-z]*\b)', "sudo with privilege flag (stdin/askpass/shell/list)"),
     # Combined short-flag form (-nS, -sa, -las).
     (r'\bsudo\b[^;|&\n]*?\s+-[a-z]*[sa][a-z]*\b', "sudo with combined-flag privilege escalation"),
+    # Any non-interactive privilege escalation: plain `sudo <cmd>` (and doas). _CMDPOS already absorbs a
+    # leading sudo, so anchor on the token itself, command-position. Lookups (sudo -l/--list, which) and a
+    # bare `sudo` with no command are excluded. In the no-TTY agent context a succeeding sudo is a real
+    # escalation (passwordless/NOPASSWD/askpass), so this whole class is routed to a human in smart mode.
+    (_CMDPOS + r'(?:sudo|doas)\s+(?!(?:-[A-Za-z]+\s+)*-l\b)(?!--list\b)(?![A-Za-z0-9_.+-]*\bwhich\b)'
+     r'(?:-[A-Za-z]+\s+)*[^\s;&|]',
+     PRIVILEGE_ESCALATION_DESCRIPTION),
+    # Network disconnection: stopping/disabling the network stack or a network manager service cuts the
+    # local agent off from its remote Feishu control plane. Read-only `nmcli general status`, `ip link
+    # show`, `ifconfig -a` and service `status` are not matched (only down/off/stop/disable/mask verbs).
+    (r'\bnmcli\b[^;\n]*\b(?:connection\s+(?:down|deactivate|modify[^;\n]*autoconnect\s+no)|device\s+(?:disconnect|set[^;\n]*\b(?:managed\s+no|available\s+no))|radio\s+(?:all|wifi|wwan)\s+off|networking\s+off)\b',
+     NETWORK_DISCONNECT_DESCRIPTION),
+    (r'\b(?:ip\s+link(?:\s+set)?|ifconfig)\b[^;\n]*\b(?:down|up)\b'
+     r'|\b(?:ifdown|ifup)\s+\S+'
+     r'|\b(?:iptables|nft|ufw|firewall-cmd)\b[^;\n]*\b(?:flush|reset|disable|stop)\b'
+     r'|\b(?:ip\s+route|route)\s+(?:del|flush)\b',
+     NETWORK_DISCONNECT_DESCRIPTION),
+    (r'\bsystemctl\s+(?:--user\s+)?(?:-[^\s]+\s+)*(stop|restart|disable|mask)\s+\S*(?:NetworkManager|network(?:ing)?|systemd-networkd|systemd-resolved|dhclient|wicd|netctl|connman|openvpn|wireguard|wg-quick)\S*',
+     NETWORK_DISCONNECT_DESCRIPTION),
     # Package-manager uninstall commands can remove installed software outside
     # the current project (notably `npm uninstall -g`). Treat their destructive
     # subcommands like other state-removing operations while leaving installs
@@ -899,8 +923,102 @@ _CONTENT_RULE_DESCRIPTIONS = frozenset({
 # Descriptions whose blast radius is the OPERATOR's own work rather than anything the session
 # owns, so an auxiliary-LLM APPROVE is not consent for them: smart mode asks the human instead of
 # consulting the guardian, and the answer covers that one command (no session/always grant).
-# Keep this list to actions that destroy state the agent did not create and cannot recreate.
-SMART_MANUAL_ONLY_DESCRIPTIONS = frozenset({OSASCRIPT_RISKY_DESCRIPTION, OSASCRIPT_OPAQUE_DESCRIPTION})
+#
+# HDS fence redesign (2026-11-26): in the default smart policy the guardian mini-model may auto-approve
+# routine work, but the irreversibly-destructive / control-plane classes below ALWAYS reach a human.
+# This is the narrow "most important stuff" fence the operator asked for: data security, privilege
+# escalation, file deletion, severing the network link, shutting the host down, or turning off the
+# agents / their Feishu control plane. Hardline floors (recursive rm of roots, mkfs, dd to a block
+# device, fork bomb, shutdown/reboot ...) are never bypassable under ANY mode and are not relisted here.
+#
+# Keep these to actions that destroy state the agent did not create and cannot recreate, or that can
+# sever the operator's ability to supervise/stop the agent.
+
+# ── Privilege escalation ───────────────────────────────────────────────────────────────────────
+_MANUAL_ONLY_PRIVILEGE_ESCALATION = frozenset({
+    PRIVILEGE_ESCALATION_DESCRIPTION,
+    "sudo with privilege flag (stdin/askpass/shell/list)",
+    "sudo with combined-flag privilege escalation",
+})
+
+# ── File / data deletion (structured and shell, cross-platform) ────────────────────────────────
+# Prefixes cover the full PowerShell/cmd destructive family and the Hermes-store rules without
+# enumerating every Windows spelling; exact strings cover the POSIX verbs.
+_MANUAL_ONLY_DELETE_PREFIXES = (
+    "recursive delete",          # "recursive delete", "(long flag)", "(flags after operands)"
+    "delete in root path",
+    "Windows cmd destructive delete",
+    "Windows PowerShell destructive delete",
+    "PowerShell destructive delete",
+    "delete volume shadow copies",
+    "delete backups",
+    "registry delete",
+    "delete/move/wipe Hermes home or session store",
+    "git clean with force (deletes untracked files)",
+    "git branch force delete",
+    "find -delete",
+    "xargs with rm",
+    "find -exec",                # "find -exec/-execdir rm"
+)
+_MANUAL_ONLY_DELETE_EXACT = frozenset({
+    "SQL DELETE without WHERE",
+    "SQL TRUNCATE",
+    "SQL DROP",
+    "package manager uninstall",
+})
+
+# ── Host shutdown / power ──────────────────────────────────────────────────────────────────────
+# (The hardline floor already blocks shutdown/reboot/poweroff/halt/init 0/6/telinit/systemctl
+# poweroff under every mode; these are the dangerous-tier siblings still worth pinning manual-only.)
+_MANUAL_ONLY_HOST_LIFECYCLE = frozenset({
+    "stop/restart system service",
+})
+
+# ── Agent / gateway self-termination and the Feishu control plane ──────────────────────────────
+_MANUAL_ONLY_AGENT_LIFECYCLE = frozenset({
+    "stop/restart hermes gateway (kills running agents)",
+    "hermes update (restarts gateway, kills running agents)",
+    "kill hermes/gateway process (self-termination)",
+    "kill process via pgrep/pidof expansion (self-termination)",
+    "kill process via backtick pgrep/pidof expansion (self-termination)",
+    "stop/restart hermes launchd service (kills running agents)",
+    "start gateway outside systemd (use 'systemctl --user restart hermes-gateway')",
+    "hermes config set approval settings",
+})
+
+# ── Network disconnection (severs the local-agent ↔ remote-Feishu link) ────────────────────────
+_MANUAL_ONLY_NETWORK = frozenset({
+    NETWORK_DISCONNECT_DESCRIPTION,
+    _DEV_TCP_REDIRECT_DESCRIPTION,
+    "reverse shell via netcat -e/-c",
+    "reverse shell via socat EXEC:/SYSTEM:",
+})
+
+# Exact-match core (osascript document-loss rules plus the five categories above).
+SMART_MANUAL_ONLY_DESCRIPTIONS = frozenset({
+    OSASCRIPT_RISKY_DESCRIPTION,
+    OSASCRIPT_OPAQUE_DESCRIPTION,
+    *_MANUAL_ONLY_PRIVILEGE_ESCALATION,
+    *_MANUAL_ONLY_DELETE_EXACT,
+    *_MANUAL_ONLY_HOST_LIFECYCLE,
+    *_MANUAL_ONLY_AGENT_LIFECYCLE,
+    *_MANUAL_ONLY_NETWORK,
+})
+
+
+def is_smart_manual_only(description: str | None) -> bool:
+    """True when *description* must reach a human in smart mode (the guardian mini-model is skipped).
+
+    Exact membership covers the curated frozenset; the prefix table covers the cross-platform
+    deletion family (PowerShell/cmd/long-flag spellings) without listing every variant string.
+    A ``None``/empty description never matches, so a clean command can't be trapped here.
+    """
+    if not description:
+        return False
+    if description in SMART_MANUAL_ONLY_DESCRIPTIONS:
+        return True
+    return any(description.startswith(prefix) for prefix in _MANUAL_ONLY_DELETE_PREFIXES)
+
 
 # Preserve approvals stored under the removed interpreter regex rules.
 _REMOVED_PATTERN_KEY_ALIASES = {

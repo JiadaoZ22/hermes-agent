@@ -67,8 +67,9 @@ class TestCliPathFiresHooks:
             captured.append((hook_name, kwargs))
             return []
 
-        # Force the user to "approve once" via the approval_callback contract
-        def cb(command, description, *, allow_permanent=True):
+        # Force the user to "approve once" via the approval_callback contract.
+        # HDS fence: deletion is one-shot manual-only, so the callback now receives allow_session=False too.
+        def cb(command, description, *, allow_permanent=True, allow_session=True, **_kwargs):
             return "once"
 
         with patch("hermes_cli.plugins.invoke_hook", side_effect=fake_invoke_hook):
@@ -107,7 +108,7 @@ class TestCliPathFiresHooks:
             captured.append((hook_name, kwargs))
             return []
 
-        def cb(command, description, *, allow_permanent=True):
+        def cb(command, description, *, allow_permanent=True, allow_session=True, **_kwargs):
             return "deny"
 
         with patch("hermes_cli.plugins.invoke_hook", side_effect=fake_invoke_hook):
@@ -133,7 +134,7 @@ class TestCliPathFiresHooks:
         def boom(hook_name, **kwargs):
             raise RuntimeError("plugin crashed")
 
-        def cb(command, description, *, allow_permanent=True):
+        def cb(command, description, *, allow_permanent=True, allow_session=True, **_kwargs):
             return "once"
 
         with patch("hermes_cli.plugins.invoke_hook", side_effect=boom):
@@ -158,8 +159,8 @@ class TestSmartModeFiresHooks:
     @pytest.mark.parametrize(
         ("guard", "value", "verdict", "approved", "choice", "pattern_key"),
         [
-            (check_all_command_guards, "rm -rf /tmp/smart-hook", "approve", True, "smart_approve", None),
-            (check_all_command_guards, "rm -rf /tmp/smart-hook", "deny", False, "smart_deny", None),
+            (check_all_command_guards, "python -c 'print(1)'", "approve", True, "smart_approve", None),
+            (check_all_command_guards, "python -c 'print(1)'", "deny", False, "smart_deny", None),
             (check_execute_code_guard, "print('smart hook')", "approve", True, "smart_approve", "execute_code"),
             (check_execute_code_guard, "print('smart hook')", "deny", False, "smart_deny", "execute_code"),
         ],
@@ -198,7 +199,7 @@ class TestSmartModeFiresHooks:
             assert pre["pattern_keys"] == [pattern_key]
 
     @pytest.mark.parametrize("guard,value", [
-        (check_all_command_guards, "rm -rf /tmp/smart-order"),
+        (check_all_command_guards, "python -c 'print(2)'"),
         (check_execute_code_guard, "print('smart order')"),
     ])
     def test_pre_hook_fires_before_aux_llm_decision(
@@ -226,7 +227,7 @@ class TestSmartModeFiresHooks:
         ]
 
     @pytest.mark.parametrize("guard,value", [
-        (check_all_command_guards, "rm -rf /tmp/smart-force-redaction"),
+        (check_all_command_guards, "python -c 'print(3)'"),
         (check_execute_code_guard, "print('smart force redaction')"),
     ])
     def test_smart_observer_redaction_is_forced_when_config_disables_redaction(
@@ -249,7 +250,7 @@ class TestSmartModeFiresHooks:
         assert force_values == [True, True]
 
     @pytest.mark.parametrize("guard,value", [
-        (check_all_command_guards, "rm -rf /tmp/smart-hook-crash"),
+        (check_all_command_guards, "python -c 'print(4)'"),
         (check_execute_code_guard, "print('smart hook crash')"),
     ])
     @pytest.mark.parametrize("verdict,approved", [("approve", True), ("deny", False)])
@@ -265,7 +266,7 @@ class TestSmartModeFiresHooks:
         assert result["approved"] is approved
 
     @pytest.mark.parametrize("guard,value", [
-        (check_all_command_guards, "rm -rf /tmp/smart-redactor-crash"),
+        (check_all_command_guards, "python -c 'print(5)'"),
         (check_execute_code_guard, "print('smart redactor crash')"),
     ])
     @pytest.mark.parametrize("verdict,approved", [("approve", True), ("deny", False)])
@@ -294,8 +295,8 @@ class TestSmartModeFiresHooks:
     @pytest.mark.parametrize("guard,first_value,second_value", [
         (
             check_all_command_guards,
-            "rm -rf /tmp/first-smart-command",
-            "rm -rf /tmp/second-smart-command",
+            "python -c 'print(6)'",
+            "python -c 'print(7)'",
         ),
         (
             check_execute_code_guard,

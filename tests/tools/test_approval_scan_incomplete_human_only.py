@@ -98,7 +98,10 @@ def test_smart_approval_never_decides_an_unread_command(command, gate, monkeypat
 
 def test_smart_approval_still_decides_an_ordinary_dangerous_command(gate, monkeypatch):
     guardian = _smart_approves(monkeypatch, gate)
-    result = check_all_command_guards("rm -rf build/", "local", approval_callback=MagicMock())
+    # HDS fence: deletion is manual-only now, so use a non-critical dangerous command (script exec) to
+    # prove the guardian still auto-decides ordinary risky work in smart mode.
+    ordinary = "python -c \"print('ordinary')\""
+    result = check_all_command_guards(ordinary, "local", approval_callback=MagicMock())
     assert result["approved"] is True and result.get("smart_approved") is True
     guardian.assert_called_once()
 

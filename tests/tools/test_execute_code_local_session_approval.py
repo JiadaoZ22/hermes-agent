@@ -255,7 +255,8 @@ def test_no_notifier_refuses_terminal_inside_permitted_script(child_env, turn, c
         out = run_code(code, enabled_tools=("terminal",))  # the script itself ran
     assert out == {"output": "", "exit_code": -1, "error": "", "status": "pending_approval", "approval_pending": True,
                    "command": command, "description": "recursive delete", "pattern_key": "recursive delete",
-                   "smart_denied": False, "allow_permanent": True}
+                   # HDS fence: deletion is manual-only and one-shot, so no session/always grant is offered.
+                   "smart_denied": False, "allow_permanent": False}
     assert prompts == [] and victim.is_dir()
 
 

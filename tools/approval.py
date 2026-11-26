@@ -31,6 +31,7 @@ from tools.approval_context import (
 from tools.approval_detection import (
     _SCAN_INCOMPLETE_DESCRIPTION, _approval_key_aliases, _check_sudo_stdin_guard, detect_content_rule_keys,
     detect_dangerous_command, detect_hardline_command, hardline_scan_incomplete, SMART_MANUAL_ONLY_DESCRIPTIONS,
+    is_smart_manual_only,
 )
 from tools.approval_floors import (
     _command_matches_permanent_allowlist, _hardline_block_result, _matching_permanent_allowlist_entry, _match_user_deny_rule, _sudo_stdin_block_result,
@@ -1021,13 +1022,15 @@ def _human_decision(spec: _GateSpec, *, command: str, description: str,
     actually asked, so a smart APPROVE never pays for redacting a large script.
 
     A key in ``SMART_MANUAL_ONLY_DESCRIPTIONS`` (osascript that can discard the operator's unsaved
-    work) skips the guardian: its APPROVE is not the consent of the person who owns that work
-    (#141346). The human answer then covers this one command; session/always are not offered.
+    work, or any HDS critical-fence class: privilege escalation, deletion, host/agent shutdown, or
+    network disconnection) skips the guardian: its APPROVE is not the consent of the person who owns
+    that work or that machine (#141346). The human answer then covers this one command; session/always
+    are not offered. ``is_smart_manual_only`` also matches the cross-platform deletion family by prefix.
     """
     from agent.redact import redact_approval_display
 
     smart_denied = False
-    manual_only = not SMART_MANUAL_ONLY_DESCRIPTIONS.isdisjoint(pattern_keys)
+    manual_only = any(is_smart_manual_only(key) for key in pattern_keys)
     if smart and not manual_only:
         result, smart_denied = _smart_gate(spec, command, description, pattern_key, pattern_keys,
                                            session_key, human_present=is_cli or is_gateway or is_ask)

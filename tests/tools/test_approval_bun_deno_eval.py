@@ -18,9 +18,10 @@ class TestBunDenoInlineScriptExecution:
             ('deno eval "console.log(1)"', "script execution via -e/-c flag"),
             ('deno -e "console.log(1)"', "script execution via -e/-c flag"),
             ('deno --eval "console.log(1)"', "script execution via -e/-c flag"),
-            # Command-position wrappers must not shield the interpreter.
-            ('sudo bun -e "console.log(1)"', "script execution via -e/-c flag"),
-            ('sudo deno eval "console.log(1)"', "script execution via -e/-c flag"),
+            # Command-position wrappers must not shield the interpreter. HDS fence: a sudo-wrapped
+            # run now classifies as the higher-severity, manual-only privilege-escalation rule.
+            ('sudo bun -e "console.log(1)"', "privilege escalation (sudo/doas)"),
+            ('sudo deno eval "console.log(1)"', "privilege escalation (sudo/doas)"),
             # Deno global options precede the subcommand (`deno [OPTIONS] [COMMAND]`); `-L`
             # takes a separate value. Verified against deno 2.9.6: each of these runs the script.
             ('deno -q eval "console.log(1)"', "script execution via -e/-c flag"),
