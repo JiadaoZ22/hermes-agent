@@ -1832,6 +1832,61 @@ class TestFeishuStripLeadingSelf(unittest.TestCase):
         refs = [FeishuMentionRef(name="Alice", open_id="ou_alice")]
         self.assertEqual(_strip_edge_self_mentions("@Alice hi", refs), "@Alice hi")
 
+    def test_glued_slash_command_after_self_mention(self):
+        # Feishu mention autocomplete followed immediately by "/stop" (no space) must still
+        # strip the self-mention so the gateway recognizes the command. Regression for the
+        # runaway-run case where "@Bot/stop" was treated as steer text and never interrupted.
+        from plugins.platforms.feishu.adapter import _strip_edge_self_mentions
+
+        refs = self._make_refs(self_name="VibeCoder_HDS")
+        for glued, expected in (
+            ("@VibeCoder_HDS/stop", "/stop"),
+            ("@VibeCoder_HDS/new", "/new"),
+            ("@VibeCoder_HDS/reset x", "/reset x"),
+        ):
+            with self.subTest(glued=glued):
+                out = _strip_edge_self_mentions(glued, refs)
+                self.assertEqual(out, expected)
+                self.assertTrue(out.startswith("/"))
+
+    def test_glued_command_full_wire_path(self):
+        # The on-the-wire payload uses an "@_user_N" placeholder, not the rendered name.
+        # Normalize -> strip must yield the bare command for both glued and spaced forms.
+        from plugins.platforms.feishu.adapter import (
+            _normalize_feishu_text,
+            _strip_edge_self_mentions,
+        )
+
+        refs = self._make_refs(self_name="VibeCoder_HDS")
+        mmap = {"@_user_1": refs[0]}
+        for raw, expected in (("@_user_1/stop", "/stop"), ("@_user_1 /stop", "/stop")):
+            with self.subTest(raw=raw):
+                normalized = _normalize_feishu_text(raw, mmap)
+                self.assertEqual(_strip_edge_self_mentions(normalized, refs), expected)
+
+    def test_slash_boundary_does_not_over_strip(self):
+        # Other-user mention, a longer name that merely starts with the bot's name, and a
+        # mid-sentence self-mention must all survive the new "/" boundary char.
+        from plugins.platforms.feishu.adapter import (
+            _strip_edge_self_mentions,
+            FeishuMentionRef,
+        )
+
+        self_refs = self._make_refs(self_name="VibeCoder_HDS")
+        # A different user's glued command is not a self-mention -> untouched.
+        other = [FeishuMentionRef(name="Alice", open_id="ou_alice")]
+        self.assertEqual(_strip_edge_self_mentions("@Alice/stop", other), "@Alice/stop")
+        # Prefix collision: longer token is not an exact self-mention match.
+        self.assertEqual(
+            _strip_edge_self_mentions("@VibeCoder_HDSish/stop", self_refs),
+            "@VibeCoder_HDSish/stop",
+        )
+        # Mid-sentence mention is not at the edge -> preserved.
+        self.assertEqual(
+            _strip_edge_self_mentions("don't @VibeCoder_HDS/now please", self_refs),
+            "don't @VibeCoder_HDS/now please",
+        )
+
 class TestFeishuNormalizeText(unittest.TestCase):
 
     def test_renders_self_mention_with_name(self):
