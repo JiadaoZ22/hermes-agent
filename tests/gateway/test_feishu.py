@@ -1299,6 +1299,133 @@ class TestAdapterBehavior(unittest.TestCase):
         self.assertTrue(captured["request"].request_body.reply_in_thread)
 
     @patch.dict(os.environ, {}, clear=True)
+    def test_topic_thread_text_uses_reply_anchor_not_invalid_thread_create(self):
+        """Regression for 99992402: a text send into a topic thread must never call
+        message.create with receive_id_type=thread_id (Feishu rejects it). With a thread
+        anchor present it sends via message.reply anchored to the last om_ in the thread.
+        """
+        from gateway.config import PlatformConfig
+        from plugins.platforms.feishu.adapter import FeishuAdapter
+
+        adapter = FeishuAdapter(PlatformConfig())
+        calls = {"reply": [], "create": []}
+
+        class _MessageAPI:
+            def reply(self, request):
+                calls["reply"].append(request)
+                return SimpleNamespace(success=lambda: True,
+                                       data=SimpleNamespace(message_id="om_reply"))
+
+            def create(self, request):
+                calls["create"].append(request)
+                return SimpleNamespace(success=lambda: True,
+                                       data=SimpleNamespace(message_id="om_create"))
+
+        adapter._client = SimpleNamespace(
+            im=SimpleNamespace(v1=SimpleNamespace(message=_MessageAPI())))
+
+        async def _direct(func, *args, **kwargs):
+            return func(*args, **kwargs)
+
+        with patch.object(adapter, "_run_blocking", side_effect=_direct), \
+             patch.object(adapter, "_fetch_last_message_in_thread",
+                          new=AsyncMock(return_value="om_anchor")):
+            resp = asyncio.run(adapter._send_raw_message(
+                chat_id="oc_chat", msg_type="text",
+                payload=json.dumps({"text": "hello"}), reply_to=None,
+                metadata={"thread_id": "omt_thread"}))
+
+        self.assertTrue(resp.success())
+        self.assertEqual(len(calls["reply"]), 1)
+        self.assertEqual(len(calls["create"]), 0)  # never the invalid thread_id create
+        body = calls["reply"][0].request_body
+        self.assertTrue(body.reply_in_thread)
+        self.assertEqual(body.msg_type, "text")
+        self.assertEqual(calls["reply"][0].message_id, "om_anchor")
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_topic_thread_without_anchor_falls_back_to_chat_root(self):
+        """No anchor in the thread (empty/brand-new topic): deliver at parent chat via a
+        normal chat_id create rather than dropping the message with 99992402."""
+        from gateway.config import PlatformConfig
+        from plugins.platforms.feishu.adapter import FeishuAdapter
+
+        adapter = FeishuAdapter(PlatformConfig())
+        calls = {"reply": [], "create": []}
+
+        class _MessageAPI:
+            def reply(self, request):
+                calls["reply"].append(request)
+                return SimpleNamespace(success=lambda: True)
+
+            def create(self, request):
+                calls["create"].append(request)
+                return SimpleNamespace(success=lambda: True,
+                                       data=SimpleNamespace(message_id="om_root"))
+
+        adapter._client = SimpleNamespace(
+            im=SimpleNamespace(v1=SimpleNamespace(message=_MessageAPI())))
+
+        async def _direct(func, *args, **kwargs):
+            return func(*args, **kwargs)
+
+        with patch.object(adapter, "_run_blocking", side_effect=_direct), \
+             patch.object(adapter, "_fetch_last_message_in_thread",
+                          new=AsyncMock(return_value=None)):
+            resp = asyncio.run(adapter._send_raw_message(
+                chat_id="oc_chat", msg_type="text",
+                payload=json.dumps({"text": "hello"}), reply_to=None,
+                metadata={"thread_id": "omt_thread"}))
+
+        self.assertTrue(resp.success())
+        self.assertEqual(len(calls["reply"]), 0)
+        self.assertEqual(len(calls["create"]), 1)
+        req = calls["create"][0]
+        # Must use the parent chat id, never thread_id as receive_id_type.
+        self.assertEqual(req.receive_id_type, "chat_id")
+        self.assertEqual(req.request_body.receive_id, "oc_chat")
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_explicit_reply_to_still_uses_reply_api_without_anchor_lookup(self):
+        """A supplied reply_to keeps the original fast path: reply directly, no
+        _fetch_last_message_in_thread call and no create fallback."""
+        from gateway.config import PlatformConfig
+        from plugins.platforms.feishu.adapter import FeishuAdapter
+
+        adapter = FeishuAdapter(PlatformConfig())
+        calls = {"reply": [], "create": []}
+
+        class _MessageAPI:
+            def reply(self, request):
+                calls["reply"].append(request)
+                return SimpleNamespace(success=lambda: True,
+                                       data=SimpleNamespace(message_id="om_reply"))
+
+            def create(self, request):
+                calls["create"].append(request)
+                return SimpleNamespace(success=lambda: True)
+
+        adapter._client = SimpleNamespace(
+            im=SimpleNamespace(v1=SimpleNamespace(message=_MessageAPI())))
+
+        async def _direct(func, *args, **kwargs):
+            return func(*args, **kwargs)
+
+        fetch = AsyncMock(return_value="om_should_not_be_used")
+        with patch.object(adapter, "_run_blocking", side_effect=_direct), \
+             patch.object(adapter, "_fetch_last_message_in_thread", new=fetch):
+            resp = asyncio.run(adapter._send_raw_message(
+                chat_id="oc_chat", msg_type="text",
+                payload=json.dumps({"text": "hello"}), reply_to="om_explicit",
+                metadata={"thread_id": "omt_thread"}))
+
+        self.assertTrue(resp.success())
+        self.assertEqual(len(calls["reply"]), 1)
+        self.assertEqual(calls["reply"][0].message_id, "om_explicit")
+        self.assertEqual(len(calls["create"]), 0)
+        fetch.assert_not_awaited()
+
+    @patch.dict(os.environ, {}, clear=True)
     def test_send_uses_post_for_every_chunk_of_multi_chunk_markdown(self):
         """Regression for #26841: when a long Markdown message is split
         across multiple chunks, every chunk must go out as
