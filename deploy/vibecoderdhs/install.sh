@@ -25,8 +25,11 @@ REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 AGENT_NAME="vibecoderdhs"
 
 # --- Overridable locations ---------------------------------------------------
+# Defaults are portable and assume nothing about disk layout. Point --workspace
+# at a large (optionally non-ext4) data disk when you want knowledge/output/cache
+# redirected there; the control home stays on the ext4 $HOME regardless.
 AGENT_HOME="$HOME/.${AGENT_NAME}-home"
-WORKSPACE_ROOT="/media/$USER/DATA1/Users/$USER/JDgentLAB/VibeCoder_HDS/a_JD_WorkSpace"
+WORKSPACE_ROOT="$HOME/${AGENT_NAME}-workspace"
 NPM_GLOBAL="$HOME/.npm-global/bin"
 FORCE=0
 DRY_RUN=0

@@ -84,16 +84,17 @@ git checkout Hermes-0.23.3
 # 1. Build the isolated venv and console script.
 uv venv && uv pip install -e .
 
-# 2. Preview the deployment (no changes), overriding paths as needed.
+# 2. Preview the deployment (no changes). --workspace is optional (defaults to
+#    ~/vibecoderdhs-workspace); point it at a large data disk when available.
 ./deploy/vibecoderdhs/install.sh --dry-run \
     --repo "$PWD" \
     --home "$HOME/.vibecoderdhs-home" \
-    --workspace /mnt/data/JDgentLAB/VibeCoder_HDS/a_JD_WorkSpace
+    --workspace /mnt/data/vibecoderdhs-workspace
 
 # 3. Apply (existing files are kept unless --force is given).
 ./deploy/vibecoderdhs/install.sh \
     --repo "$PWD" \
-    --workspace /mnt/data/JDgentLAB/VibeCoder_HDS/a_JD_WorkSpace
+    --workspace /mnt/data/vibecoderdhs-workspace
 
 # 4. Fill in secrets, then enable the service.
 $EDITOR "$HOME/.vibecoderdhs-home/.env"
